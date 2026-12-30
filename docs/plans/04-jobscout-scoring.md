@@ -66,7 +66,7 @@ Previous: [03. jobscout stack and inventory](/home/openchamber/.opencode/plan/03
   Risk: none.
   Escalate if: none.
 
-- [ ] 3. Decision call and scoring in the runner
+- [x] 3. Decision call and scoring in the runner
   Files:
     - Create: `jobscout/decide.py`, `jobscout/llm.py`
     - Modify: `jobscout/runner.py`, `requirements.txt`
