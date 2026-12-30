@@ -96,7 +96,7 @@ Previous: [01. LiteLLM decision models](/home/openchamber/.opencode/plan/01-lite
   Risk: none.
   Escalate if: none.
 
-- [ ] 5. Sources: JobSpy and USAJobs
+- [x] 5. Sources: JobSpy and USAJobs
   Files:
     - Create: `jobscout/sources/__init__.py`, `jobscout/sources/jobspy_src.py`, `jobscout/sources/usajobs.py`
     - Create: `tests/fixtures/jobspy_sample.json`, `tests/fixtures/usajobs_sample.json`
