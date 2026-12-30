@@ -1,14 +1,22 @@
 """Tailoring, code part: tag bullets, pick and order them, and seed the skill dictionary."""
+import difflib
 import json
+import logging
 import re
+from datetime import datetime, timezone
+from pathlib import Path
 
 import yaml
-from pydantic import TypeAdapter, ValidationError
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from jobscout import llm, skills
+from jobscout import db, llm, skills
 from jobscout.settings import DEFAULTS, Profile, Settings, _validate
 
+log = logging.getLogger(__name__)
+
 MAX_BULLETS = 5
+MAX_REWRITTEN = 4
+PROMPT = Path(__file__).parent / "prompts" / "tailor.md"
 SEED_JOB_CHARS = 1500
 
 SEED_SYSTEM = (
@@ -151,3 +159,100 @@ def import_profile(conn, files, client=None) -> tuple[str, list[str]]:
     text = _strip_fence(resp.choices[0].message.content or "")
     _, errors = _validate(Profile, text)
     return text, errors
+
+
+class TailorError(Exception):
+    pass
+
+
+class RewrittenBullet(BaseModel):
+    id: str
+    text: str
+
+
+class Rewrite(BaseModel):
+    summary: str
+    bullets: list[RewrittenBullet]
+    cover_letter: str | None = None
+
+
+def _original_bullets(resume) -> dict:
+    return {b["id"]: b["text"] for role in resume["roles"] for b in role["bullets"]}
+
+
+def _parse_rewrite(content, originals) -> Rewrite:
+    reply = Rewrite.model_validate_json(content or "")
+    if len(reply.bullets) > MAX_REWRITTEN:
+        raise ValueError(f"{len(reply.bullets)} bullets, at most {MAX_REWRITTEN} allowed")
+    unknown = [b.id for b in reply.bullets if b.id not in originals]
+    if unknown:
+        raise ValueError(f"unknown bullet ids {unknown}")
+    return reply
+
+
+def _diff_html(resume, draft, originals) -> str:
+    old = [resume["summary"] or ""] + [originals[b["id"]] for b in draft["bullets"]]
+    new = [draft["summary"]] + [b["text"] for b in draft["bullets"]]
+    return difflib.HtmlDiff().make_table(old, new, fromdesc="Original", todesc="Rewritten")
+
+
+def rewrite(job, resume, profile, settings, cover_letter, conn=None, client=None) -> dict:
+    """One chat call rewriting the summary and up to 4 bullets, and optionally a cover letter.
+
+    Stores a `tailorings` row and returns the draft
+    {"summary", "bullets": [{"id", "text"}], "cover_letter", "tailoring_id"}, where
+    `tailoring_id` is the new row's id. Raises TailorError when the call fails or the
+    reply is invalid twice. `profile` is not sent; the resume already holds the facts.
+    """
+    originals = _original_bullets(resume)
+    required, _ = skills.split_sections(job.get("description") or "")
+    bullets = "\n".join(f"- {i}: {t}" for i, t in originals.items())
+    messages = [
+        {"role": "system", "content": PROMPT.read_text()},
+        {
+            "role": "user",
+            "content": f"Job: {job.get('title')} at {job.get('company')}\n\n"
+            f"Required part of the posting:\n{required.strip()}\n\n"
+            f"Resume summary:\n{resume['summary']}\n\nBullets (id: text):\n{bullets}\n\n"
+            f"Cover letter wanted: {'yes' if cover_letter else 'no'}",
+        },
+    ]
+    client = client or llm.chat_client()
+    reply = None
+    for attempt in range(2):
+        try:
+            resp = client.chat.completions.create(
+                model=settings.models.tailor,
+                response_format={"type": "json_object"},
+                messages=messages,
+            )
+        except Exception as e:
+            raise TailorError(f"LLM call failed: {e}") from e
+        try:
+            reply = _parse_rewrite(resp.choices[0].message.content, originals)
+            break
+        except (ValidationError, ValueError, AttributeError, IndexError, TypeError) as e:
+            log.error("tailor reply invalid (attempt %d): %s", attempt + 1, e)
+    if reply is None:
+        raise TailorError("LLM returned an invalid reply twice")
+    draft = reply.model_dump()
+    if not cover_letter:
+        draft["cover_letter"] = None
+    own = conn is None
+    conn = conn or db.connect()
+    try:
+        cur = conn.execute(
+            "INSERT INTO tailorings(job_id, created_at, draft_json, diff_html) "
+            "VALUES(?, ?, ?, ?)",
+            (
+                job["id"],
+                datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                json.dumps(draft),
+                _diff_html(resume, draft, originals),
+            ),
+        )
+        conn.commit()
+        return {**draft, "tailoring_id": cur.lastrowid}
+    finally:
+        if own:
+            conn.close()

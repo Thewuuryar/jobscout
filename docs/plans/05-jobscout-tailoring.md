@@ -52,7 +52,7 @@ Previous: [04. jobscout: scoring, Review and Telegram](/home/openchamber/.openco
   Risk: none.
   Escalate if: none.
 
-- [ ] 4. LLM rewrite and fact check
+- [x] 4. LLM rewrite and fact check
   Files:
     - Modify: `jobscout/tailor.py` (add `rewrite`)
     - Create: `jobscout/factcheck.py`, `jobscout/prompts/tailor.md`
