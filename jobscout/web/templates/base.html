@@ -9,8 +9,12 @@
   <nav>
     <a href="/">Jobs</a> |
     <a href="/settings">Settings</a> |
-    <a href="/profile">Profile</a>
+    <a href="/profile">Profile</a> |
+    <a href="/linkedin">LinkedIn</a>
   </nav>
+  {% for line in linkedin_banner() %}
+  <p class="banner" style="background: #fde68a; padding: 0.5em"><a href="/linkedin">{{ line }}</a></p>
+  {% endfor %}
   {% block content %}{% endblock %}
 </body>
 </html>

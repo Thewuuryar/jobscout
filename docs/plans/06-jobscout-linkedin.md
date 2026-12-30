@@ -27,7 +27,7 @@ Previous: [05. jobscout: profile, tailoring and PDF](/home/openchamber/.opencode
   Risk: none.
   Escalate if: none.
 
-- [ ] 2. Account state, block detection and the LinkedIn page
+- [x] 2. Account state, block detection and the LinkedIn page
   Files:
     - Create: `jobscout/sources/linkedin.py`, `jobscout/web/templates/linkedin.html`
     - Modify: `jobscout/web/app.py`, `jobscout/web/templates/base.html`

@@ -20,10 +20,13 @@ from jobscout import (
     db, decide, factcheck, normalize, render, runner, scheduler, score, settings, tailor,
     telegram,
 )
+from jobscout.sources import linkedin
 
 log = logging.getLogger(__name__)
 
 templates = Jinja2Templates(directory=Path(__file__).with_name("templates"))
+# base.html calls this on every page; it returns [] when the DB is unavailable.
+templates.env.globals["linkedin_banner"] = linkedin.banner
 
 basic = HTTPBasic(auto_error=False)
 
@@ -518,6 +521,63 @@ async def profile_import(request: Request, file: UploadFile = File(...)):
     finally:
         conn.close()
     return editor(request, "Profile", "/profile", text, errors, saved=not errors)
+
+
+def _account(account):
+    if account not in linkedin.ACCOUNTS:
+        raise HTTPException(status_code=404, detail="no such account")
+
+
+@protected.get("/linkedin", response_class=HTMLResponse)
+def linkedin_get(request: Request):
+    conn = db.connect()
+    try:
+        cfg = settings.load_settings(conn)
+        accounts = []
+        for account in linkedin.ACCOUNTS:
+            state = linkedin.get_state(conn, account)
+            until = linkedin._paused_until(state)
+            accounts.append({
+                "name": account,
+                "state": state["state"],
+                "paused": linkedin.is_paused(state),
+                "paused_until": (
+                    until.astimezone(linkedin.PACIFIC).strftime("%Y-%m-%d %H:%M %Z")
+                    if until else None
+                ),
+                "count": linkedin.count_today(state),
+                "cap": linkedin.cap(account, cfg),
+                "last_error": state["last_error"],
+            })
+    finally:
+        conn.close()
+    return templates.TemplateResponse(
+        request, "linkedin.html", {"accounts": accounts, "enabled": cfg.linkedin.enabled}
+    )
+
+
+@protected.post("/linkedin/{account}/pin")
+def linkedin_pin(account: str, pin: str = Form("")):
+    _account(account)
+    conn = db.connect()
+    try:
+        state = linkedin.get_state(conn, account)
+        state["pin"] = pin.strip() or None
+        linkedin.save_state(conn, account, state)
+    finally:
+        conn.close()
+    return RedirectResponse("/linkedin", status_code=303)
+
+
+@protected.post("/linkedin/{account}/resume")
+def linkedin_resume(account: str):
+    _account(account)
+    conn = db.connect()
+    try:
+        linkedin.resume(conn, account)
+    finally:
+        conn.close()
+    return RedirectResponse("/linkedin", status_code=303)
 
 
 app.include_router(protected)
