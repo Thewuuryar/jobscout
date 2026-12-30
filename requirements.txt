@@ -10,4 +10,6 @@ httpx
 openai>=1
 playwright==1.66.0
 pdfplumber
+rendercv[full]
+phonenumbers
 pytest

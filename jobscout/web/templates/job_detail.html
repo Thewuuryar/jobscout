@@ -17,6 +17,8 @@
   </select>
 </p>
 
+<p><a href="/jobs/{{ j.id }}/tailor" role="button">Tailor</a></p>
+
 {% if error %}<p style="color:#b00"><strong>Ask LLM failed:</strong> {{ error }}</p>{% endif %}
 
 {% if j.review_reason %}<p>Review reason: {{ j.review_reason }}</p>{% endif %}

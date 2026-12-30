@@ -73,7 +73,7 @@ Previous: [04. jobscout: scoring, Review and Telegram](/home/openchamber/.openco
   Risk: none.
   Escalate if: none.
 
-- [ ] 5. Tailor page, approval and PDF
+- [x] 5. Tailor page, approval and PDF
   Files:
     - Create: `jobscout/render.py`, `jobscout/web/templates/tailor.html`
     - Modify: `jobscout/web/app.py`, `jobscout/web/templates/job_detail.html`, `requirements.txt`

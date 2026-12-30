@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Tailor: {{ j.title }}{% endblock %}
+{% block content %}
+<p><a href="/jobs/{{ j.id }}">&larr; Back to job</a></p>
+<h1>Tailor: {{ j.title }} at {{ j.company }}</h1>
+
+{% if error %}<p style="color:#b00"><strong>Error:</strong> {{ error }}</p>{% endif %}
+
+{% if approved %}
+<h2>Done</h2>
+{% if pdf %}<p><a href="/files/{{ tid }}">Download PDF</a></p>{% endif %}
+{% if cover_letter %}
+<h3>Cover letter</h3>
+<textarea id="cover-letter" rows="14" cols="80" readonly>{{ cover_letter }}</textarea><br>
+<button type="button" onclick="navigator.clipboard.writeText(document.getElementById('cover-letter').value)">Copy</button>
+{% endif %}
+<h3>Apply</h3>
+{% set link = j.apply_url or j.url %}
+{% if link %}<p><a href="{{ link }}" target="_blank" rel="noopener">{{ link }}</a></p>{% else %}<p>No apply link.</p>{% endif %}
+<h3>Answer bank</h3>
+{% if answers %}
+<dl>
+  {% for a in answers %}<dt>{{ a.q }}</dt><dd>{{ a.a }}</dd>{% endfor %}
+</dl>
+{% else %}<p>No answers saved in the profile.</p>{% endif %}
+
+{% elif draft %}
+<h2>Rewrite</h2>
+<h3>Changes</h3>
+{{ diff_html|safe }}
+{% if cover_letter %}
+<h3>Cover letter</h3>
+<pre style="white-space:pre-wrap">{{ cover_letter }}</pre>
+{% endif %}
+<h3>Fact check</h3>
+{% if problems %}
+<ul style="color:#b00">{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul>
+{% else %}<p>No problems found.</p>{% endif %}
+<form method="post" action="/tailorings/{{ tid }}/approve" style="display:inline">
+  <button type="submit"{% if problems %} disabled{% endif %}>Approve and build PDF</button>
+</form>
+<form method="post" action="/jobs/{{ j.id }}/rewrite" style="display:inline">
+  {% if cover_letter %}<input type="hidden" name="cover_letter" value="on">{% endif %}
+  <button type="submit">Retry</button>
+</form>
+
+{% else %}
+<h2>Resume picked by code</h2>
+<p><strong>{{ resume.name }}</strong></p>
+{% if resume.summary %}<p>{{ resume.summary }}</p>{% endif %}
+{% for role in resume.roles %}
+<h3>{{ role.title }}, {{ role.org }} ({{ role.start }} &ndash; {{ role.end }})</h3>
+<ul>{% for b in role.bullets %}<li>{{ b.text }}</li>{% endfor %}</ul>
+{% endfor %}
+{% if resume.skills %}<p>Skills: {{ resume.skills|join(", ") }}</p>{% endif %}
+
+<form method="post" action="/jobs/{{ j.id }}/rewrite">
+  <label><input type="checkbox" name="cover_letter"> with cover letter</label>
+  <button type="submit">Rewrite with LLM</button>
+</form>
+<form method="post" action="/jobs/{{ j.id }}/approve-plain">
+  <button type="submit">Approve as is (no LLM)</button>
+</form>
+{% endif %}
+{% endblock %}
