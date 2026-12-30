@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 # 07. jobscout: publish the image to GHCR
 Goal: After the tests pass on every push to `main`, GitHub Actions builds the jobscout image and pushes it to `ghcr.io/thewuuryar/jobscout`, so ubuntu02 pulls the image instead of building it.
@@ -32,7 +32,7 @@ Previous: [06. jobscout: logged-in LinkedIn](/home/openchamber/.opencode/plan/06
   Risk: none.
   Escalate if: `scripts/plan-index.sh` is missing on `main`.
 
-- [ ] 2. Publish job, .dockerignore and README
+- [x] 2. Publish job, .dockerignore and README
   Files:
     - Modify: `.github/workflows/test.yml`
     - Modify: `.dockerignore`
