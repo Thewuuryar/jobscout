@@ -32,7 +32,7 @@ Previous: [03. jobscout stack and inventory](/home/openchamber/.opencode/plan/03
   Risk: none.
   Escalate if: none.
 
-- [ ] 2. Skill matching and the code score
+- [x] 2. Skill matching and the code score
   Files:
     - Create: `jobscout/skills.py`, `jobscout/score.py`
     - Create: `tests/test_skills.py`, `tests/test_score.py`
