@@ -33,7 +33,7 @@ Previous: [01. LiteLLM decision models](/home/openchamber/.opencode/plan/01-lite
   Risk: none.
   Escalate if: none.
 
-- [ ] 2. Scaffold the app, database, auth and CI
+- [x] 2. Scaffold the app, database, auth and CI
   Files:
     - Create: `requirements.txt`, `Dockerfile`, `.dockerignore`, `.github/workflows/test.yml`
     - Create: `jobscout/__init__.py`, `jobscout/db.py`, `jobscout/schema.sql`, `jobscout/web/__init__.py`, `jobscout/web/app.py`
