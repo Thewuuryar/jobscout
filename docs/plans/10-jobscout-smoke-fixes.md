@@ -82,7 +82,7 @@ Previous: [09. jobscout: drop Google Jobs and fix the deploy guide](/home/opench
   Risk: `openai.APIConnectionError`'s constructor differs in the installed version.
   Escalate if: no `openai` error class can be built in a test without a live HTTP response (then raise `openai.APIError(message="x", request=..., body=None)` and say so in the PR).
 
-- [ ] 4. LinkedIn login for the current login page
+- [x] 4. LinkedIn login for the current login page
   Files:
     - Modify: `jobscout/sources/linkedin.py` (`ensure_login`, lines 235–279, plus new constants and a helper above it)
     - Create: `tests/fixtures/linkedin/login_2026.html`

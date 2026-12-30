@@ -43,6 +43,9 @@ BETWEEN_COLLECTIONS_DELAY = (5, 8)
 RETRY_429_DELAY = (60, 120)
 BETWEEN_LOOKUPS_DELAY = 2
 QUEUE_KEY = "li_lookup_queue"
+# login form fields; the old page has #username, the React page only autocomplete/type
+USERNAME_INPUT = "input[autocomplete=username], #username"
+PASSWORD_INPUT = "input[type=password]"
 
 DEFAULT_STATE = {
     "state": "needs_login",  # ok | needs_login | needs_pin | paused
@@ -232,6 +235,17 @@ def _fail(conn, account, reason):
     return False
 
 
+def _save_page(page, account):
+    """Save the page HTML next to the profiles to help fix selectors. Returns the path or None."""
+    try:
+        path = profile_dir(account).parent / f"{account}-login-failed.html"
+        path.write_text(page.content())
+        return path
+    except Exception:
+        log.exception("linkedin %s: could not save the login page", account)
+        return None
+
+
 def ensure_login(page, account, conn, sleep=time.sleep) -> bool:
     """Open the feed with a live page and log in if needed. True when the feed is reachable."""
     page.goto(FEED_URL)
@@ -250,9 +264,13 @@ def ensure_login(page, account, conn, sleep=time.sleep) -> bool:
             email, password = _creds(account)
             if not (email and password):
                 return _fail(conn, account, "LINKEDIN credentials missing")
-            page.fill("#username", email)
-            page.fill("#password", password)
-            page.click("button[type=submit]")
+            try:
+                page.locator(USERNAME_INPUT).filter(visible=True).first.fill(email)
+                page.locator(PASSWORD_INPUT).filter(visible=True).first.fill(password)
+                page.get_by_role("button", name="Sign in", exact=True).filter(visible=True).first.click()
+            except Exception as e:
+                path = _save_page(page, account)
+                return _fail(conn, account, f"login form not found ({type(e).__name__}); page saved to {path}")
             page.wait_for_load_state("domcontentloaded")
             continue
         # checkpoint
@@ -273,8 +291,12 @@ def ensure_login(page, account, conn, sleep=time.sleep) -> bool:
             sleep(PIN_POLL_S)
         if pin is None:
             return _fail(conn, account, "PIN not entered within 10 minutes")
-        page.fill("input[name=pin]", pin)
-        page.click("button[type=submit]")
+        try:
+            page.fill("input[name=pin]", pin)
+            page.click("button[type=submit]")
+        except Exception as e:
+            path = _save_page(page, account)
+            return _fail(conn, account, f"PIN form not found ({type(e).__name__}); page saved to {path}")
         page.wait_for_load_state("domcontentloaded")
     return _fail(conn, account, "login did not finish")
 
