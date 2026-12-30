@@ -82,7 +82,7 @@ Previous: [01. LiteLLM decision models](/home/openchamber/.opencode/plan/01-lite
   Risk: none.
   Escalate if: none.
 
-- [ ] 4. Normalize postings
+- [x] 4. Normalize postings
   Files:
     - Create: `jobscout/normalize.py`
     - Create: `tests/test_normalize.py`
