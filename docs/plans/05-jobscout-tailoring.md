@@ -43,7 +43,7 @@ Previous: [04. jobscout: scoring, Review and Telegram](/home/openchamber/.openco
   Risk: none.
   Escalate if: none.
 
-- [ ] 3. Profile import command
+- [x] 3. Profile import command
   Files:
     - Modify: `jobscout/cli.py`, `requirements.txt`
     - Create: `tests/test_import_profile.py`

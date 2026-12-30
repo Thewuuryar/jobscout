@@ -9,4 +9,5 @@ python-jobspy==1.5.1
 httpx
 openai>=1
 playwright==1.66.0
+pdfplumber
 pytest

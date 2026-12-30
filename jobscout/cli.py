@@ -1,4 +1,4 @@
-"""Manual commands: `python -m jobscout.cli smoke|import-applied <csv>|label <id> <label>|eval|seed-skills`."""
+"""Manual commands: `python -m jobscout.cli smoke|import-applied <csv>|label <id> <label>|eval|seed-skills|import-profile <path>...`."""
 import argparse
 import csv
 import json
@@ -164,6 +164,36 @@ def seed_skills(args):
     return 1 if errors else 0
 
 
+def _read_source(path):
+    if path.suffix.lower() == ".pdf":
+        import pdfplumber
+
+        with pdfplumber.open(path) as pdf:
+            return "\n".join(page.extract_text() or "" for page in pdf.pages)
+    return path.read_text(encoding="utf-8")
+
+
+def import_profile(args):
+    from jobscout import tailor
+
+    paths = [Path(p) for p in args.paths]
+    missing = [p for p in paths if not p.is_file()]
+    for p in missing:
+        print(f"error: no such file: {p}", file=sys.stderr)
+    if missing:
+        return 1
+    files = {p.name: _read_source(p) for p in paths}
+    conn = db.connect()
+    try:
+        text, errors = tailor.import_profile(conn, files)
+    finally:
+        conn.close()
+    print(text)
+    for err in errors:
+        print(f"error: {err}", file=sys.stderr)
+    return 1 if errors else 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="jobscout.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -181,6 +211,11 @@ def main(argv=None):
     p = sub.add_parser("seed-skills", help="ask the seed model for a skills: YAML, save nothing")
     p.add_argument("--jobs", type=int, default=50)
     p.set_defaults(func=seed_skills)
+    p = sub.add_parser(
+        "import-profile", help="ask the seed model for a profile YAML from files, save nothing"
+    )
+    p.add_argument("paths", nargs="+", metavar="path")
+    p.set_defaults(func=import_profile)
     args = parser.parse_args(argv)
     return args.func(args)
 

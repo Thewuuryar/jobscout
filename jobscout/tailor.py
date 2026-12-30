@@ -1,11 +1,12 @@
 """Tailoring, code part: tag bullets, pick and order them, and seed the skill dictionary."""
+import json
 import re
 
 import yaml
 from pydantic import TypeAdapter, ValidationError
 
 from jobscout import llm, skills
-from jobscout.settings import DEFAULTS, Settings
+from jobscout.settings import DEFAULTS, Profile, Settings, _validate
 
 MAX_BULLETS = 5
 SEED_JOB_CHARS = 1500
@@ -25,6 +26,14 @@ SEED_SYSTEM = (
     "    held: true\n"
     "    never: false\n"
     "    kind: skill"
+)
+
+
+IMPORT_SYSTEM = (
+    "You turn resumes and notes into a candidate profile for a job search tool. Rules: copy "
+    "facts word for word; invent nothing; one bullet per achievement; write Ansible Tower, "
+    "never AAP.\n"
+    "Reply with only YAML that matches this JSON schema, no commentary:\n"
 )
 
 
@@ -122,3 +131,23 @@ def seed_skills(conn, n=50, client=None) -> tuple[str, list[str]]:
     resp = client.chat.completions.create(model=settings.models.seed, messages=messages)
     text = _strip_fence(resp.choices[0].message.content or "")
     return text, _check_skills(text)
+
+
+def import_profile(conn, files, client=None) -> tuple[str, list[str]]:
+    """One chat call turning {file name: text} into a profile YAML. Returns (yaml_text, errors).
+
+    Validates with the same function save_profile uses, but saves nothing.
+    """
+    settings = Settings.model_validate(
+        yaml.safe_load(_kv_text(conn, "settings_yaml", "settings.yaml"))
+    )
+    docs = "\n\n".join(f"=== File: {name} ===\n{text}" for name, text in files.items())
+    messages = [
+        {"role": "system", "content": IMPORT_SYSTEM + json.dumps(Profile.model_json_schema())},
+        {"role": "user", "content": docs},
+    ]
+    client = client or llm.chat_client()
+    resp = client.chat.completions.create(model=settings.models.seed, messages=messages)
+    text = _strip_fence(resp.choices[0].message.content or "")
+    _, errors = _validate(Profile, text)
+    return text, errors
