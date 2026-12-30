@@ -63,7 +63,7 @@ Previous: [09. jobscout: drop Google Jobs and fix the deploy guide](/home/opench
   Risk: a test expects the old three default sites.
   Escalate if: a failing test asserts `google` or `linkedin` in the defaults for a reason other than mirroring the old default.
 
-- [ ] 3. Clear errors for model calls, and quiet pdfminer
+- [x] 3. Clear errors for model calls, and quiet pdfminer
   Files:
     - Modify: `jobscout/cli.py` (`seed_skills` around line 218, `import_profile` around line 241, `_read_source` around line 232)
     - Test: `tests/test_import_profile.py`

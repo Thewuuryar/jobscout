@@ -1,6 +1,8 @@
 import json
 from types import SimpleNamespace
 
+import httpx
+import openai
 import pdfplumber
 import pytest
 
@@ -85,6 +87,24 @@ def test_invalid_yaml_prints_errors_and_exits_1(fake, tmp_path, capsys):
     assert "roles: 3" in out.out
     assert "error: name:" in out.err and "error: roles:" in out.err
     assert kv_rows() == before
+
+
+def test_model_error_prints_one_line_and_exits_1(fake, tmp_path, capsys):
+    f = tmp_path / "resume.txt"
+    f.write_text("anything", encoding="utf-8")
+    client = fake(GOOD)
+
+    def boom(**kw):
+        raise openai.APIConnectionError(
+            request=httpx.Request("POST", "http://litellm/v1/chat/completions")
+        )
+
+    client.chat.completions.create = boom
+    assert cli.main(["import-profile", str(f)]) == 1
+    out = capsys.readouterr()
+    assert out.err.startswith("error: model call failed:")
+    assert "Traceback" not in out.err
+    assert out.out == ""
 
 
 def test_missing_file_errors_without_model_call(fake, tmp_path, capsys):
