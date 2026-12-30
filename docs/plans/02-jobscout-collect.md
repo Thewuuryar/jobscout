@@ -49,7 +49,7 @@ Previous: [01. LiteLLM decision models](/home/openchamber/.opencode/plan/01-lite
   Risk: `python-jobspy` may not install on Python 3.13.
   Escalate if: tests pass in neither the venv nor the image.
 
-- [ ] 3. Settings and profile with defaults and the YAML editor
+- [x] 3. Settings and profile with defaults and the YAML editor
   Files:
     - Create: `jobscout/settings.py`, `jobscout/defaults/settings.yaml`, `jobscout/defaults/profile.yaml`
     - Create: `jobscout/web/templates/base.html`, `jobscout/web/templates/yaml_editor.html`

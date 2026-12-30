@@ -1,0 +1,63 @@
+schedule:
+  cron: "0 7,17 * * *"
+  timezone: America/Los_Angeles
+  run_timeout_min: 45
+titles:
+  Systems Engineer: [Systems Administrator, Linux Engineer, Infrastructure Engineer]
+  Site Reliability Engineer: [SRE, Reliability Engineer]
+  DevOps Engineer: [Platform Engineer, Automation Engineer]
+seniority_deny: [junior, jr, intern, internship, manager, director, vp]
+seniority_allowed: [mid, senior, staff_principal]
+pay_floor_annual: 140000
+places:
+  - name: "Los Angeles, CA"
+    radius_miles: 40
+remote_states_ok: [CA]
+companies:
+  whitelist: []
+  blacklist: []
+  strict_whitelist: false
+skills:
+  Linux:
+    aliases: [RHEL, Red Hat, Ubuntu]
+    held: true
+    never: false
+    kind: skill
+  Ansible:
+    aliases: [Ansible Tower]
+    held: true
+    never: false
+    kind: skill
+  Kubernetes:
+    aliases: [k8s]
+    held: true
+    never: false
+    kind: skill
+  Terraform:
+    aliases: []
+    held: false
+    never: false
+    kind: skill
+has_clearance: false
+years_experience: 10
+cutoffs:
+  match_min: 0.75
+  reach_min: 0.50
+  reach_max_years_short: 2
+  confidence_min: 0.7
+sources:
+  jobspy_sites: [indeed, linkedin, google]
+  results_per_search: 30
+  hours_old: 36
+  usajobs: true
+  usajobs_series: "2210"
+models:
+  decisions: jev
+  tailor: worker
+  escalation: worker
+  seed: worker
+linkedin:
+  enabled: false
+  main_pages_per_day: 5
+  mock_lookups_per_day: 40
+banned_terms: [AAP]

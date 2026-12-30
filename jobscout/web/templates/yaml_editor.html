@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+{% if saved %}<p>Saved.</p>{% endif %}
+{% if errors %}
+<ul class="errors">
+  {% for e in errors %}<li>{{ e }}</li>{% endfor %}
+</ul>
+{% endif %}
+<form method="post" action="{{ action }}">
+  <textarea name="text" rows="35" cols="100" style="font-family: monospace; width: 100%">{{ text }}</textarea>
+  <p><button type="submit">Save</button></p>
+</form>
+{% if action == "/profile" %}
+<p><a href="/profile/export">Export profile.yaml</a></p>
+<form method="post" action="/profile/import" enctype="multipart/form-data">
+  <input type="file" name="file" accept=".yaml,.yml">
+  <button type="submit">Import</button>
+</form>
+{% endif %}
+{% if env %}
+<h2>Environment</h2>
+<ul>
+  {% for name, ok in env %}<li><code>{{ name }}</code>: {{ "set" if ok else "missing" }}</li>{% endfor %}
+</ul>
+{% endif %}
+{% endblock %}
