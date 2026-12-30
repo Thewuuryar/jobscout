@@ -1,4 +1,4 @@
-"""Manual commands: `python -m jobscout.cli smoke|import-applied <csv>|label <id> <label>|eval`."""
+"""Manual commands: `python -m jobscout.cli smoke|import-applied <csv>|label <id> <label>|eval|seed-skills`."""
 import argparse
 import csv
 import json
@@ -150,6 +150,20 @@ def evaluate(args):
     return 0
 
 
+def seed_skills(args):
+    from jobscout import tailor
+
+    conn = db.connect()
+    try:
+        text, errors = tailor.seed_skills(conn, args.jobs)
+    finally:
+        conn.close()
+    print(text)
+    for err in errors:
+        print(f"error: {err}", file=sys.stderr)
+    return 1 if errors else 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="jobscout.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -164,6 +178,9 @@ def main(argv=None):
     p.add_argument("label", choices=["match", "reach", "skip"])
     p.set_defaults(func=label)
     sub.add_parser("eval", help="compare the groups to your labels").set_defaults(func=evaluate)
+    p = sub.add_parser("seed-skills", help="ask the seed model for a skills: YAML, save nothing")
+    p.add_argument("--jobs", type=int, default=50)
+    p.set_defaults(func=seed_skills)
     args = parser.parse_args(argv)
     return args.func(args)
 

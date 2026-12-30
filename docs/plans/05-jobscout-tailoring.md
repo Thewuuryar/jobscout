@@ -26,7 +26,7 @@ Previous: [04. jobscout: scoring, Review and Telegram](/home/openchamber/.openco
   Risk: none.
   Escalate if: none.
 
-- [ ] 2. Bullet tagging, selection and skill seeding
+- [x] 2. Bullet tagging, selection and skill seeding
   Files:
     - Create: `jobscout/tailor.py`
     - Modify: `jobscout/cli.py`
