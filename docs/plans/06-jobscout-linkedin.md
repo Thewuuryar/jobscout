@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 # 06. jobscout: logged-in LinkedIn
 Goal: Add the main-account collection pull and the mock-account apply-link lookup through Playwright, with PIN entry, daily caps and automatic 24-hour pauses.
@@ -86,7 +86,7 @@ Previous: [05. jobscout: profile, tailoring and PDF](/home/openchamber/.opencode
   Risk: none.
   Escalate if: none.
 
-- [ ] 5. Smoke command and close the plan
+- [x] 5. Smoke command and close the plan
   Files:
     - Modify: `jobscout/cli.py`, `README.md`, `docs/plans/06-jobscout-linkedin.md` (frontmatter), `docs/plans/_index.md`
   Change:

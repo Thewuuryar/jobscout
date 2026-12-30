@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import sys
+import time
 from pathlib import Path
 
 import yaml
@@ -63,7 +64,71 @@ def _sources(settings):
     return sources
 
 
+def _smoke_account(conn, settings, account, sleep, browser):
+    """Log in one account; the main account also reads one Recommended page.
+
+    Returns (status text, card count)."""
+    from jobscout.sources import linkedin
+
+    if not all(linkedin._creds(account)):
+        return "not configured", 0
+    if not linkedin.can_act(conn, account, settings):
+        state = linkedin.get_state(conn, account)
+        text = "paused" if linkedin.is_paused(state) else "daily cap reached"
+        return _status(text, state["last_error"]), 0
+
+    told = False
+
+    def wait(seconds):
+        nonlocal told
+        if not told:
+            told = True
+            print(f"{account}: open /linkedin and enter the PIN (10 minutes)", flush=True)
+        sleep(seconds)
+
+    cards = 0
+    try:
+        with browser(account) as context:
+            page = context.new_page()
+            if linkedin.ensure_login(page, account, conn, sleep=wait) and account == "main":
+                if linkedin._load(page, linkedin.COLLECTIONS[0][1], conn, sleep, count=True):
+                    cards = len(linkedin.parse_cards(page.content()))
+    except Exception as e:
+        return f"error ({e})", 0
+    state = linkedin.get_state(conn, account)
+    return _status(state["state"], state["last_error"]), cards
+
+
+def _status(state, last_error):
+    return f"{state} ({last_error})" if last_error else state
+
+
+def smoke_linkedin(sleep=None, browser=None):
+    """Log in both accounts and read one Recommended page. Writes only the account state."""
+    from jobscout.sources import linkedin
+
+    sleep = sleep or time.sleep
+    browser = browser or linkedin._browser
+    settings = _saved_settings()
+    conn = db.connect()
+    try:
+        results = {}
+        cards = 0
+        for account in linkedin.ACCOUNTS:
+            results[account], n = _smoke_account(conn, settings, account, sleep, browser)
+            cards += n
+    finally:
+        conn.close()
+    print(f"recommended cards: {cards}")
+    for account, text in results.items():
+        print(f"{account}: {text}")
+    configured = [t for t in results.values() if t != "not configured"]
+    return 0 if configured and all(t == "ok" for t in configured) and cards > 0 else 1
+
+
 def smoke(args):
+    if args.linkedin:
+        return smoke_linkedin()
     settings = _smoke_settings()
     handler = _ErrorCollector()
     root = logging.getLogger()
@@ -197,9 +262,14 @@ def import_profile(args):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="jobscout.cli")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("smoke", help="run each enabled source once, write nothing").set_defaults(
-        func=smoke
+    p = sub.add_parser("smoke", help="run each enabled source once, write nothing")
+    p.add_argument(
+        "--linkedin",
+        action="store_true",
+        help="run only the LinkedIn check instead of the other sources: log in both accounts "
+        "(PIN on the web page /linkedin) and read one Recommended page",
     )
+    p.set_defaults(func=smoke)
     p = sub.add_parser("import-applied", help="add the url column of a CSV to applied")
     p.add_argument("csv")
     p.set_defaults(func=import_applied)

@@ -24,6 +24,12 @@ Run these inside the running container.
   docker exec jobscout python -m jobscout.cli smoke
   ```
 
+- Check the LinkedIn accounts instead of the other sources (see [LinkedIn](#linkedin)). Needs a terminal, so use `-it`:
+
+  ```
+  docker exec -it jobscout python -m jobscout.cli smoke --linkedin
+  ```
+
 - Add already-applied URLs to the `applied` table (the CSV needs a `url` column; duplicates and blank rows are ignored) and print how many were new:
 
   ```
@@ -80,6 +86,36 @@ To tailor a resume, open a job and press **Tailor** (`/jobs/<id>/tailor`):
 4. After rendering, the page has the download link, the cover letter with a copy button, the apply link and your answer bank.
 
 PDFs are written to `/output/<job id>-<company>-<YYYYMMDD>.pdf` (folder set by `JOBSCOUT_OUTPUT`). On the server that is `/opt/stacks/jobscout/output`, which is backed up.
+
+## LinkedIn
+
+Logged-in LinkedIn is off until you set `linkedin.enabled` in the settings. It uses two accounts, each with its own browser profile:
+
+- **main** reads only the Recommended and Top applicant collections and the job pages listed there.
+- **mock** only looks up the employer's apply link, and only for LinkedIn jobs you shortlist.
+
+Set these environment variables (see `.env.example`). An account without both of its variables is skipped:
+
+- `LINKEDIN_MAIN_EMAIL`, `LINKEDIN_MAIN_PASSWORD`
+- `LINKEDIN_MOCK_EMAIL`, `LINKEDIN_MOCK_PASSWORD`
+- `JOBSCOUT_LINKEDIN_DIR`: where the browser profiles are kept (`/linkedin` in the container, `/opt/stacks/jobscout/linkedin` on the server)
+
+Caps and delays:
+
+- Each account has a daily cap in the settings: `linkedin.main_pages_per_day` (collection pages) and `linkedin.mock_lookups_per_day` (apply-link lookups). Days are counted in Pacific time.
+- The tool waits a random 1.5–3 s per card, 3–5 s after a page load, 2–4 s between pages, 5–8 s between collections and 2 s between apply-link lookups. After an HTTP 429 it waits 60–120 s and tries once more.
+
+Pauses: a captcha, a checkpoint or a second HTTP 429 pauses that account for 24 hours. Every page then shows a banner, and the `/linkedin` page has a **Resume now** button. The tool never solves a captcha.
+
+Login: the first run (or the smoke command) logs in with the saved email and password. If LinkedIn asks for a PIN, the account goes to `needs_pin` and the banner says so. Open `/linkedin`, type the PIN and submit it within 10 minutes. After that the login is kept in the browser profile.
+
+Top applicant needs LinkedIn Premium. When LinkedIn redirects it to a Premium page, the collection is skipped and the run summary says so.
+
+To check the setup, run `docker exec -it jobscout python -m jobscout.cli smoke --linkedin`. It runs only this check, and it works before you enable LinkedIn. It logs in both accounts, reads one Recommended page with main (no job pages), then prints the card count and each account's state, for example `main: ok` or `mock: needs_pin (...)`. An account without credentials shows `not configured`. A paused account is reported and skipped. It saves no jobs and changes no settings; it only updates the account state. Exit code 0 means every configured account is `ok` and at least one card was found. Open `/linkedin` when it tells you to enter a PIN.
+
+`/opt/stacks/jobscout/linkedin` is not backed up. After a restore, logging in again takes about two minutes.
+
+Terms of service: you accept the risk that LinkedIn's terms do not allow automated access and may restrict an account. The tool uses only these two accounts, never solves captchas and never imports cookies from other tools.
 
 ## Tuning
 
