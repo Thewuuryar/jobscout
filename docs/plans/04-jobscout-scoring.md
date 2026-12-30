@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 # 04. jobscout: scoring, Review and Telegram
 Goal: Score every kept job with plain code plus one decision call, sort it into a group, add the Review page with an Ask LLM button, and send Telegram alerts for new Match jobs.
@@ -130,7 +130,7 @@ Previous: [03. jobscout stack and inventory](/home/openchamber/.opencode/plan/03
   Risk: none.
   Escalate if: none.
 
-- [ ] 6. Labeled set and eval command
+- [x] 6. Labeled set and eval command
   Files:
     - Modify: `jobscout/cli.py`, `README.md`, `docs/plans/04-jobscout-scoring.md` (frontmatter)
     - Create: `tests/test_eval.py`

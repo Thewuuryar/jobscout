@@ -1,13 +1,15 @@
-"""Manual commands: `python -m jobscout.cli smoke|import-applied <csv>`."""
+"""Manual commands: `python -m jobscout.cli smoke|import-applied <csv>|label <id> <label>|eval`."""
 import argparse
 import csv
+import json
 import logging
 import os
 import sys
+from pathlib import Path
 
 import yaml
 
-from jobscout import db
+from jobscout import db, score
 from jobscout.settings import DEFAULTS, Settings
 
 
@@ -25,7 +27,7 @@ class _ErrorCollector(logging.Handler):
         self.errors.append(msg)
 
 
-def _smoke_settings():
+def _saved_settings():
     """Saved settings if present, else the defaults. Never writes to the database."""
     text = None
     try:
@@ -40,7 +42,11 @@ def _smoke_settings():
         pass
     if text is None:
         text = (DEFAULTS / "settings.yaml").read_text()
-    settings = Settings.model_validate(yaml.safe_load(text)).model_copy(deep=True)
+    return Settings.model_validate(yaml.safe_load(text)).model_copy(deep=True)
+
+
+def _smoke_settings():
+    settings = _saved_settings()
     title = next(iter(settings.titles))
     settings.titles = {title: []}
     settings.places = settings.places[:1]
@@ -95,6 +101,55 @@ def import_applied(args):
     return 0
 
 
+def _labeled_dir():
+    return Path(os.environ.get("JOBSCOUT_LABELED", "/data/labeled"))
+
+
+def label(args):
+    conn = db.connect()
+    try:
+        row = conn.execute("SELECT * FROM jobs WHERE id=?", (args.job_id,)).fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        print(f"error: no job with id {args.job_id}", file=sys.stderr)
+        return 1
+    folder = _labeled_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    data = dict(row)
+    data["label"] = args.label
+    (folder / f"{args.job_id}.json").write_text(json.dumps(data, indent=2))
+    print(f"labeled job {args.job_id} as {args.label}")
+    return 0
+
+
+def _loads(value):
+    return json.loads(value) if isinstance(value, str) else value
+
+
+def evaluate(args):
+    folder = _labeled_dir()
+    files = sorted(folder.glob("*.json")) if folder.is_dir() else []
+    if not files:
+        print("0 labeled jobs")
+        return 0
+    settings = _saved_settings()
+    names = ["match", "reach", "skip"]
+    matrix = {n: dict.fromkeys(names + ["other"], 0) for n in names}
+    for f in files:
+        data = json.loads(f.read_text())
+        grp, _ = score.group(
+            _loads(data.get("score_json")), _loads(data.get("decision_json")), settings
+        )
+        matrix[data["label"]][grp if grp in names else "other"] += 1
+    print(f"{'label':<8}{'match':>7}{'reach':>7}{'skip':>7}{'other':>7}")
+    for n in names:
+        print(f"{n:<8}" + "".join(f"{matrix[n][c]:>7}" for c in names + ["other"]))
+    correct = sum(matrix[n][n] for n in names)
+    print(f"accuracy: {correct}/{len(files)} = {100 * correct / len(files):.0f}%")
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="jobscout.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -104,6 +159,11 @@ def main(argv=None):
     p = sub.add_parser("import-applied", help="add the url column of a CSV to applied")
     p.add_argument("csv")
     p.set_defaults(func=import_applied)
+    p = sub.add_parser("label", help="save a job and your label to the labeled folder")
+    p.add_argument("job_id", type=int)
+    p.add_argument("label", choices=["match", "reach", "skip"])
+    p.set_defaults(func=label)
+    sub.add_parser("eval", help="compare the groups to your labels").set_defaults(func=evaluate)
     args = parser.parse_args(argv)
     return args.func(args)
 
