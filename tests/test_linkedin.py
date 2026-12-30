@@ -1,8 +1,11 @@
+import contextlib
+import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from jobscout import runner
 from jobscout.settings import Settings
 from jobscout.sources import linkedin
 from jobscout.web.app import app
@@ -190,3 +193,250 @@ def test_banner_survives_db_error(monkeypatch, tmp_path):
     setup_env(monkeypatch, tmp_path)
     monkeypatch.setattr(linkedin.db, "connect", lambda: (_ for _ in ()).throw(OSError("x")))
     assert linkedin.banner() == []
+
+
+# --- main account: collections ---------------------------------------------------------------
+
+REC = "https://www.linkedin.com/jobs/collections/recommended/"
+TOP = "https://www.linkedin.com/jobs/collections/top-applicant/"
+VIEW = "https://www.linkedin.com/jobs/view/"
+
+
+class Resp:
+    def __init__(self, status):
+        self.status = status
+
+
+class NetPage:
+    """goto(url) plays the next scripted (status, final_url, html) for that url (the last one
+    repeats); urls under /jobs/view/ always get the job page."""
+
+    def __init__(self, routes):
+        self.routes = {k: list(v) for k, v in routes.items()}
+        self.visited = []
+        self.url, self._html = "", ""
+
+    def goto(self, url):
+        self.visited.append(url)
+        if url.startswith(VIEW):
+            status, self.url, self._html = 200, url, html("job_view_main.html")
+        else:
+            seq = self.routes[url]
+            status, self.url, self._html = seq.pop(0) if len(seq) > 1 else seq[0]
+        return Resp(status)
+
+    def content(self):
+        return self._html
+
+
+def browser_for(page):
+    @contextlib.contextmanager
+    def browser(account):
+        assert account == "main"
+
+        class Ctx:
+            def new_page(self):
+                return page
+
+        yield Ctx()
+
+    return browser
+
+
+def main_env(monkeypatch, tmp_path, enabled=True, creds=True):
+    conn = setup_env(monkeypatch, tmp_path)
+    for k in ("EMAIL", "PASSWORD"):
+        monkeypatch.setenv(f"LINKEDIN_MAIN_{k}", "x") if creds else monkeypatch.delenv(
+            f"LINKEDIN_MAIN_{k}", raising=False
+        )
+    cfg = Settings()
+    cfg.linkedin.enabled = enabled
+    return conn, cfg
+
+
+def ok_routes(**extra):
+    top = html("recommended.html").replace("38010000", "38020000")
+    routes = {
+        FEED: [(200, FEED, html("recommended.html"))],
+        REC: [(200, REC, html("recommended.html"))],
+        TOP: [(200, TOP, top)],
+    }
+    routes.update(extra)
+    return routes
+
+
+def run_main(conn, cfg, page, info=None, sleeps=None):
+    sleeps = [] if sleeps is None else sleeps
+    return linkedin.collect_main(
+        conn, cfg, info, sleep=sleeps.append, browser=browser_for(page), now=NOW
+    )
+
+
+def test_parse_cards_and_description():
+    cards = linkedin.parse_cards(html("recommended.html"))
+    assert cards == [
+        {"id": "3801000001", "title": "Senior Systems Engineer", "company": "Acme Cloud",
+         "location": "Los Angeles, CA (Hybrid)"},
+        {"id": "3801000002", "title": "Site Reliability Engineer", "company": "Globex",
+         "location": "United States (Remote)"},
+        {"id": "3801000003", "title": "DevOps Engineer", "company": "Initech",
+         "location": "Irvine, CA (On-site)"},
+    ]
+    assert linkedin.parse_cards("<li data-occludable-job-id=''><a class='job-card-list__title'>x</a></li>") == []
+    assert linkedin.parse_description(html("job_view_main.html")) == (
+        "About the job\nRun our Linux fleet and Ansible Tower.\n5+ years of Linux\n"
+        "Hybrid: 3 days in the office"
+    )
+    assert linkedin.parse_description("<body><p>plain  page</p><script>x()</script></body>") == "plain page"
+
+
+def test_collect_main_skipped(monkeypatch, tmp_path):
+    page = NetPage(ok_routes())
+    conn, cfg = main_env(monkeypatch, tmp_path, enabled=False)
+    assert run_main(conn, cfg, page) == []
+    conn, cfg = main_env(monkeypatch, tmp_path, creds=False)
+    assert run_main(conn, cfg, page) == []
+    conn, cfg = main_env(monkeypatch, tmp_path)
+    linkedin.record_action(conn, "main", cfg.linkedin.main_pages_per_day, now=NOW)
+    assert run_main(conn, cfg, page) == []
+    linkedin.resume(conn, "main")
+    linkedin.pause(conn, "main", "captcha shown", now=NOW)
+    assert run_main(conn, cfg, page) == []
+    assert page.visited == []
+
+
+def test_collect_main_reads_both_collections(monkeypatch, tmp_path):
+    conn, cfg = main_env(monkeypatch, tmp_path)
+    page = NetPage(ok_routes())
+    sleeps = []
+    jobs = run_main(conn, cfg, page, sleeps=sleeps)
+    assert len(jobs) == 6 and {j["source"] for j in jobs} == {"linkedin_main"}
+    assert [u for u in page.visited if "collections" in u] == [REC, TOP]
+    assert linkedin.get_state(conn, "main")["count"] == 2  # only collection pages count
+    job = jobs[0]
+    assert job["source_id"] == "3801000001" and job["url"] == VIEW + "3801000001/"
+    assert job["apply_url"] is None and job["posted_at"] is None
+    assert (job["title"], job["company"], job["location_text"]) == (
+        "Senior Systems Engineer", "Acme Cloud", "Los Angeles, CA (Hybrid)"
+    )
+    assert (job["city"], job["state"], job["remote_type"]) == ("Los Angeles", "CA", "hybrid")
+    assert "Ansible Tower" in job["description"]
+    assert job["salary_min"] is None and job["salary_source"] is None
+    assert any(5 <= s <= 8 for s in sleeps) and any(1.5 <= s <= 3 for s in sleeps)
+
+
+def test_collect_main_stops_at_cap(monkeypatch, tmp_path):
+    conn, cfg = main_env(monkeypatch, tmp_path)
+    cfg.linkedin.main_pages_per_day = 1
+    page = NetPage(ok_routes())
+    jobs = run_main(conn, cfg, page)
+    assert len(jobs) == 3 and TOP not in page.visited
+    assert linkedin.get_state(conn, "main")["count"] == 1
+
+
+def test_collect_main_skips_known_jobs(monkeypatch, tmp_path):
+    conn, cfg = main_env(monkeypatch, tmp_path)
+    conn.execute(
+        "INSERT INTO jobs (dedup_key, source, source_id, first_seen) "
+        "VALUES ('k', 'linkedin_main', '3801000001', 'x')"
+    )
+    conn.commit()
+    page = NetPage(ok_routes())
+    assert len(run_main(conn, cfg, page)) == 5
+    assert VIEW + "3801000001/" not in page.visited
+
+
+def test_collect_main_captcha_pauses(monkeypatch, tmp_path):
+    conn, cfg = main_env(monkeypatch, tmp_path)
+    page = NetPage(ok_routes(**{
+        REC: [(200, "https://www.linkedin.com/checkpoint/challenge/x", html("captcha.html"))]
+    }))
+    assert run_main(conn, cfg, page) == []
+    st = linkedin.get_state(conn, "main")
+    assert st["state"] == "paused" and st["last_error"] == "captcha shown"
+    assert TOP not in page.visited
+
+
+def test_collect_main_captcha_on_job_page_keeps_earlier_jobs(monkeypatch, tmp_path):
+    conn, cfg = main_env(monkeypatch, tmp_path)
+    page = NetPage(ok_routes())
+    orig = page.goto
+
+    def goto(url):
+        if url == VIEW + "3801000002/":
+            page.visited.append(url)
+            page.url, page._html = "https://www.linkedin.com/checkpoint/challenge/x", html("captcha.html")
+            return Resp(200)
+        return orig(url)
+
+    page.goto = goto
+    jobs = run_main(conn, cfg, page)
+    assert [j["source_id"] for j in jobs] == ["3801000001"]
+    assert linkedin.get_state(conn, "main")["state"] == "paused"
+
+
+def test_collect_main_login_block_needs_login(monkeypatch, tmp_path):
+    conn, cfg = main_env(monkeypatch, tmp_path)
+    page = NetPage(ok_routes(**{REC: [(200, "https://www.linkedin.com/authwall", "<p>x</p>")]}))
+    assert run_main(conn, cfg, page) == []
+    assert linkedin.get_state(conn, "main")["state"] == "needs_login"
+
+
+def test_collect_main_429_retry_then_pause(monkeypatch, tmp_path):
+    conn, cfg = main_env(monkeypatch, tmp_path)
+    ok = (200, REC, html("recommended.html"))
+    page = NetPage(ok_routes(**{REC: [(429, REC, ""), ok]}))
+    sleeps = []
+    jobs = run_main(conn, cfg, page, sleeps=sleeps)
+    assert len(jobs) == 6 and page.visited.count(REC) == 2
+    assert any(60 <= s <= 120 for s in sleeps)
+    assert linkedin.get_state(conn, "main")["state"] == "ok"
+
+    linkedin.resume(conn, "main")
+    page = NetPage(ok_routes(**{REC: [(429, REC, "")]}))
+    assert run_main(conn, cfg, page) == []
+    assert page.visited.count(REC) == 2
+    st = linkedin.get_state(conn, "main")
+    assert st["state"] == "paused" and "429" in st["last_error"]
+
+
+def test_collect_main_top_applicant_premium(monkeypatch, tmp_path):
+    conn, cfg = main_env(monkeypatch, tmp_path)
+    prem = "https://www.linkedin.com/premium/products/?x=1"
+    page = NetPage(ok_routes(**{TOP: [(200, prem, html("premium.html"))]}))
+    info = {}
+    jobs = run_main(conn, cfg, page, info=info)
+    assert len(jobs) == 3 and info == {"top_applicant": "premium required"}
+
+
+def test_runner_main_includes_linkedin_jobs(monkeypatch, tmp_path):
+    conn = setup_env(monkeypatch, tmp_path)
+    conn.close()
+    monkeypatch.setattr(runner, "collect", lambda settings, errors: [])
+
+    def fake(conn, settings, info=None, **kw):
+        info["top_applicant"] = "premium required"
+        return [linkedin._job(c, "Linux and Ansible Tower") for c in
+                linkedin.parse_cards(html("recommended.html"))]
+
+    monkeypatch.setattr(linkedin, "collect_main", fake)
+    monkeypatch.setattr(runner.decide, "run", lambda job, code, settings: None)
+    assert runner.main() == 0
+    conn = runner.db.connect()
+    summary = json.loads(conn.execute("SELECT summary_json FROM runs").fetchone()[0])
+    assert summary["collected"] == 3 and summary["top_applicant"] == "premium required"
+    assert conn.execute(
+        "SELECT COUNT(*) FROM jobs WHERE source='linkedin_main'"
+    ).fetchone()[0] == summary["kept"]
+
+
+def test_runner_main_records_linkedin_error(monkeypatch, tmp_path):
+    conn = setup_env(monkeypatch, tmp_path)
+    conn.close()
+    monkeypatch.setattr(runner, "collect", lambda settings, errors: [])
+    monkeypatch.setattr(linkedin, "collect_main", lambda *a, **k: 1 / 0)
+    assert runner.main() == 0
+    summary = json.loads(
+        runner.db.connect().execute("SELECT summary_json FROM runs").fetchone()[0]
+    )
+    assert summary["errors"][0].startswith("linkedin_main: ")

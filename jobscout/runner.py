@@ -65,6 +65,18 @@ def collect(settings, errors):
     return jobs
 
 
+def collect_linkedin(conn, settings, errors, info):
+    """Main-account LinkedIn jobs ([] unless enabled); a failure is recorded, not raised."""
+    from jobscout.sources import linkedin
+
+    try:
+        return linkedin.collect_main(conn, settings, info)
+    except Exception as e:
+        log.exception("source linkedin_main failed")
+        errors.append(f"linkedin_main: {e}")
+        return []
+
+
 def run(conn, settings, jobs, errors=None):
     """Dedupe, filter and insert already-collected jobs. Returns the summary dict."""
     errors = list(errors or [])
@@ -143,8 +155,12 @@ def main():
         run_id = cur.lastrowid
         errors = []
         try:
+            info = {}
             jobs = collect(settings, errors)
+            jobs.extend(collect_linkedin(conn, settings, errors, info))
             summary = run(conn, settings, jobs, errors)
+            if info.get("top_applicant"):
+                summary["top_applicant"] = info["top_applicant"]
             matched = []
             try:
                 summary["scored"], summary["unscored_left"] = score_unscored(

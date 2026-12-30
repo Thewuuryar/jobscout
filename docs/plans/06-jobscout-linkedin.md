@@ -52,7 +52,7 @@ Previous: [05. jobscout: profile, tailoring and PDF](/home/openchamber/.opencode
   Risk: LinkedIn markup changes; detection uses URL and markup markers together.
   Escalate if: none.
 
-- [ ] 3. Main-account collections
+- [x] 3. Main-account collections
   Files:
     - Modify: `jobscout/sources/linkedin.py`, `jobscout/runner.py`
     - Modify: `tests/test_linkedin.py`

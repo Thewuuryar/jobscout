@@ -5,16 +5,19 @@ Playwright persistent profile and its own state in `kv["li_<account>"]`. Captcha
 solved: a captcha or checkpoint pauses the account for 24 h. Playwright is imported lazily by
 the callers; nothing here needs a browser except `open_context` and `ensure_login`.
 """
+import contextlib
 import json
 import logging
 import os
+import random
 import re
 import time
 from datetime import datetime, timedelta, timezone
+from html.parser import HTMLParser
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from jobscout import db
+from jobscout import db, normalize
 
 log = logging.getLogger(__name__)
 
@@ -24,6 +27,18 @@ PACIFIC = ZoneInfo("America/Los_Angeles")
 PAUSE = timedelta(hours=24)
 PIN_WAIT_S = 600
 PIN_POLL_S = 5
+BASE_URL = "https://www.linkedin.com"
+# (name, url): the only two pages the main account reads
+COLLECTIONS = (
+    ("recommended", BASE_URL + "/jobs/collections/recommended/"),
+    ("top_applicant", BASE_URL + "/jobs/collections/top-applicant/"),
+)
+# delays in seconds, each a random value in the range
+CARD_DELAY = (1.5, 3)
+AFTER_LOAD_DELAY = (3, 5)
+BETWEEN_PAGES_DELAY = (2, 4)
+BETWEEN_COLLECTIONS_DELAY = (5, 8)
+RETRY_429_DELAY = (60, 120)
 
 DEFAULT_STATE = {
     "state": "needs_login",  # ok | needs_login | needs_pin | paused
@@ -258,3 +273,246 @@ def ensure_login(page, account, conn, sleep=time.sleep) -> bool:
         page.click("button[type=submit]")
         page.wait_for_load_state("domcontentloaded")
     return _fail(conn, account, "login did not finish")
+
+
+# --- main account: collections -------------------------------------------------------------
+
+_BLOCK = {"br", "p", "li", "ul", "ol", "div", "h1", "h2", "h3", "h4", "h5", "h6", "tr"}
+
+
+def _classes(attrs):
+    return (dict(attrs).get("class") or "").split()
+
+
+def _line(text):
+    return " ".join((text or "").split())
+
+
+class _Cards(HTMLParser):
+    """Cards of a collection page. A field's text is read until its element closes."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.cards = []
+        self.field = None  # [key, tag, depth]
+
+    def handle_starttag(self, tag, attrs):
+        d, classes = dict(attrs), _classes(attrs)
+        if self.field:
+            if tag == self.field[1]:
+                self.field[2] += 1
+            return
+        if tag == "li" and "data-occludable-job-id" in d:
+            self.cards.append(
+                {"id": (d["data-occludable-job-id"] or "").strip(), "title": "", "company": "",
+                 "location": ""}
+            )
+        elif not self.cards:
+            return
+        elif tag == "div" and "job-card-container" in classes and d.get("data-job-id"):
+            if not self.cards[-1]["id"]:
+                self.cards[-1]["id"] = d["data-job-id"].rsplit(":", 1)[-1].strip()
+        elif tag == "a" and "job-card-list__title" in classes:
+            self.field = ["title", tag, 1]
+        elif "job-card-container__primary-description" in classes:
+            self.field = ["company", tag, 1]
+        elif tag == "li" and "job-card-container__metadata-item" in classes:
+            if not self.cards[-1]["location"]:
+                self.field = ["location", tag, 1]
+
+    def handle_endtag(self, tag):
+        if self.field and tag == self.field[1]:
+            self.field[2] -= 1
+            if self.field[2] == 0:
+                self.field = None
+
+    def handle_data(self, data):
+        if self.field:
+            card = self.cards[-1]
+            card[self.field[0]] = _line(card[self.field[0]] + " " + data)
+
+
+def parse_cards(html) -> list[dict]:
+    """Job cards of a collection page: [{"id", "title", "company", "location"}].
+
+    Selectors: card `li[data-occludable-job-id]` (id also in `div.job-card-container
+    [data-job-id="urn:li:fs_normalized_jobPosting:<id>"]`), title `a.job-card-list__title`,
+    company `.job-card-container__primary-description`, location the first
+    `li.job-card-container__metadata-item`. Cards without an id are skipped."""
+    parser = _Cards()
+    parser.feed(html)
+    parser.close()
+    return [c for c in parser.cards if c["id"]]
+
+
+class _Text(HTMLParser):
+    """Text of the first element matching `pred`, with a line break at block elements."""
+
+    def __init__(self, pred):
+        super().__init__(convert_charrefs=True)
+        self.pred, self.open, self.parts, self.done, self.skip = pred, None, [], False, 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style"):
+            self.skip += 1
+        if self.done:
+            return
+        if self.open is None:
+            if self.pred(tag, attrs):
+                self.open = [tag, 1]
+        else:
+            if tag == self.open[0]:
+                self.open[1] += 1
+            if tag in _BLOCK:
+                self.parts.append("\n")
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style"):
+            self.skip = max(0, self.skip - 1)
+        if self.open and tag == self.open[0]:
+            self.open[1] -= 1
+            if self.open[1] == 0:
+                self.open, self.done = None, True
+        elif self.open and tag in _BLOCK:
+            self.parts.append("\n")
+
+    def handle_data(self, data):
+        if self.open and not self.skip:
+            self.parts.append(data)
+
+    def text(self):
+        lines = (_line(x) for x in "".join(self.parts).split("\n"))
+        return "\n".join(x for x in lines if x)
+
+
+# `#job-details` is the description box of a job view page; the other two are wrappers used by
+# other layouts. The whole page text is the last resort.
+_DESCRIPTION_SELECTORS = [
+    lambda t, a: dict(a).get("id") == "job-details",
+    lambda t, a: "jobs-description-content__text" in _classes(a),
+    lambda t, a: "jobs-description__content" in _classes(a),
+    lambda t, a: t == "body",
+]
+
+
+def parse_description(html) -> str:
+    for pred in _DESCRIPTION_SELECTORS:
+        parser = _Text(pred)
+        parser.feed(html)
+        parser.close()
+        if parser.text():
+            return parser.text()
+    return ""
+
+
+@contextlib.contextmanager
+def _browser(account):
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        context = open_context(p, account)
+        try:
+            yield context
+        finally:
+            context.close()
+
+
+def _wait(sleep, rng):
+    sleep(random.uniform(*rng))
+
+
+def _load(page, url, conn, sleep, count=False, now=None) -> bool:
+    """Open url as the main account. False means stop (the account is paused or needs login).
+
+    A 429 waits 60-120 s and retries once; a second 429 pauses. Every page is checked with
+    detect_block before it is read. `count` charges the page against the daily cap."""
+    resp = page.goto(url)
+    if count:
+        record_action(conn, "main", now=now)
+    if getattr(resp, "status", None) == 429:
+        _wait(sleep, RETRY_429_DELAY)
+        resp = page.goto(url)
+        if getattr(resp, "status", None) == 429:
+            pause(conn, "main", "second HTTP 429", now=now)
+            return False
+    _wait(sleep, AFTER_LOAD_DELAY)
+    kind = detect_block(page.content(), page.url)
+    if kind == "captcha":
+        pause(conn, "main", "captcha shown", now=now)
+    elif kind == "checkpoint":
+        pause(conn, "main", "unexpected checkpoint", now=now)
+    elif kind == "login":
+        state = get_state(conn, "main")
+        state.update(state="needs_login", last_error="logged out")
+        save_state(conn, "main", state)
+    return kind == "ok"
+
+
+def _job(card, description):
+    location = card["location"]
+    # cards say "Los Angeles, CA (Hybrid)": drop the trailing "(...)" before parsing the place
+    city, state = normalize.parse_location(re.sub(r"\s*\([^)]*\)\s*$", "", location))
+    return {
+        "source": "linkedin_main",
+        "source_id": card["id"],
+        "url": f"{BASE_URL}/jobs/view/{card['id']}/",
+        "apply_url": None,
+        "title": card["title"],
+        "company": card["company"],
+        "location_text": location,
+        "state": state,
+        "city": city,
+        "remote_type": normalize.remote_type(card["title"], location, description, False),
+        "salary_min": None,
+        "salary_max": None,
+        "salary_interval": None,
+        "salary_source": None,
+        "description": description,
+        "posted_at": None,
+    }
+
+
+def collect_main(conn, settings, info=None, sleep=time.sleep, browser=None, now=None) -> list[dict]:
+    """Read the main account's Recommended and Top applicant collections and their job pages.
+
+    Runs only when linkedin is enabled, both LINKEDIN_MAIN_* variables are set and the account
+    can act. Up to `main_pages_per_day` pages in total, counting each collection page against
+    the cap (job view pages are not counted). `info` (a dict) receives notes such as
+    info["top_applicant"] = "premium required". `browser(account)` is a context manager
+    yielding a Playwright-like context (tests inject a fake)."""
+    email, password = _creds("main")
+    if not (settings.linkedin.enabled and email and password):
+        return []
+    if not can_act(conn, "main", settings, now):
+        return []
+    known = {
+        r["source_id"]
+        for r in conn.execute("SELECT source_id FROM jobs WHERE source='linkedin_main'")
+    }
+    jobs = []
+    with (browser or _browser)("main") as context:
+        page = context.new_page()
+        if not ensure_login(page, "main", conn, sleep=sleep):
+            return jobs
+        for n, (name, url) in enumerate(COLLECTIONS):
+            if n:
+                _wait(sleep, BETWEEN_COLLECTIONS_DELAY)
+            if not can_act(conn, "main", settings, now):
+                break
+            if not _load(page, url, conn, sleep, count=True, now=now):
+                return jobs
+            if "premium" in (page.url or "").lower():
+                if info is not None:
+                    info[name] = "premium required"
+                continue
+            cards = parse_cards(page.content())
+            _wait(sleep, BETWEEN_PAGES_DELAY)
+            for card in cards:
+                if card["id"] in known:
+                    continue
+                known.add(card["id"])
+                _wait(sleep, CARD_DELAY)
+                if not _load(page, f"{BASE_URL}/jobs/view/{card['id']}/", conn, sleep, now=now):
+                    return jobs
+                jobs.append(_job(card, parse_description(page.content())))
+    return jobs
