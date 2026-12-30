@@ -121,6 +121,13 @@ def handle_callback(conn, cq):
     if cur.rowcount == 0:
         api("answerCallbackQuery", callback_query_id=cq["id"], text="No such job")
         return
+    if status == "shortlisted":
+        try:
+            from jobscout.sources import linkedin
+
+            linkedin.queue_lookup(conn, job_id)
+        except Exception:
+            log.exception("queue_lookup failed for job %s", job_id)
     api("answerCallbackQuery", callback_query_id=cq["id"], text=f"Marked {status}")
     api(
         "editMessageReplyMarkup",

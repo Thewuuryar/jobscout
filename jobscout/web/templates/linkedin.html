@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}LinkedIn{% endblock %}
+{% block content %}
+<h1>LinkedIn</h1>
+{% if not enabled %}<p>LinkedIn collection is off (<code>linkedin.enabled</code> in Settings).</p>{% endif %}
+{% for a in accounts %}
+<section id="account-{{ a.name }}">
+  <h2>{{ a.name }}</h2>
+  <ul>
+    <li>State: <strong>{{ a.state }}</strong></li>
+    <li>Paused until: {{ a.paused_until or "-" }}{% if a.paused_until and not a.paused %} (expired){% endif %}</li>
+    <li>Today: {{ a.count }} / {{ a.cap }}</li>
+    <li>Last error: {{ a.last_error or "-" }}</li>
+  </ul>
+  {% if a.state == "needs_pin" %}
+  <form method="post" action="/linkedin/{{ a.name }}/pin">
+    <label>PIN <input name="pin" autocomplete="off" required></label>
+    <button type="submit">Send PIN</button>
+  </form>
+  {% endif %}
+  <form method="post" action="/linkedin/{{ a.name }}/resume">
+    <button type="submit">Resume now</button>
+  </form>
+</section>
+{% endfor %}
+<section id="lookups">
+  <h2>Apply-link lookups</h2>
+  <p>Queued: <strong>{{ queue_len }}</strong></p>
+  <form method="post" action="/linkedin/lookups">
+    <button type="submit">Look up now</button>
+  </form>
+</section>
+{% endblock %}
