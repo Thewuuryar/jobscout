@@ -7,5 +7,6 @@ pydantic>=2
 apscheduler>=3.10,<4
 python-jobspy==1.5.1
 httpx
+openai>=1
 playwright==1.66.0
 pytest

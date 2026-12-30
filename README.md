@@ -32,9 +32,21 @@ Run these inside the running container.
 
   Copy the file in first, for example `docker cp applied.csv jobscout:/tmp/applied.csv`.
 
-### Building the applied-URLs CSV
+- Save a job and your label (`match`, `reach` or `skip`) to `/data/labeled/<id>.json` (folder set by `JOBSCOUT_LABELED`). An unknown job id is an error:
 
-Put the posting URLs of jobs you already applied to into a CSV whose first line is `url`, one URL per line:
+  ```
+  docker exec jobscout python -m jobscout.cli label 42 match
+  ```
+
+- Re-run the grouping on every labeled job with the stored scores and print a confusion matrix (rows = your label, columns = result; `other` counts review and unscored) and the accuracy. Needs no network:
+
+  ```
+  docker exec jobscout python -m jobscout.cli eval
+  ```
+
+### Importing applied URLs
+
+Put the posting URLs of jobs you already applied to into a CSV whose first line is `url`, with one URL per line:
 
 ```
 url
@@ -43,3 +55,7 @@ https://example.com/careers/job/42
 ```
 
 Other columns are allowed and ignored.
+
+## Tuning
+
+Label about 30 jobs with `label <job_id> <match|reach|skip>`, picking a mix of good, borderline and bad ones. Then run `eval`. If it disagrees with your labels, change the cutoffs in settings (`cutoffs`: `match_min`, `reach_min`, `reach_max_years_short`, `confidence_min`) and run `eval` again. Repeat until it agrees with the labels. `eval` uses the stored scores and decisions, so it needs no network and no new model calls.

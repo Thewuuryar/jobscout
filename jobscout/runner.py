@@ -5,9 +5,13 @@ import os
 import sys
 from datetime import datetime, timedelta, timezone
 
-from jobscout import db, filters, normalize, settings as settings_mod
+from jobscout import (
+    db, decide, filters, normalize, score, settings as settings_mod, telegram,
+)
 
 log = logging.getLogger(__name__)
+
+MAX_SCORED_PER_RUN = 300
 
 JOB_COLUMNS = [
     "source", "source_id", "url", "apply_url", "title", "company", "location_text",
@@ -96,6 +100,35 @@ def run(conn, settings, jobs, errors=None):
     return summary
 
 
+def score_unscored(conn, settings, limit=MAX_SCORED_PER_RUN, matched=None):
+    """Score up to `limit` unscored jobs. Returns (scored, unscored_left).
+
+    If `matched` is a list, the ids of jobs that became `match` are appended to it."""
+    rows = conn.execute(
+        "SELECT * FROM jobs WHERE grp='unscored' ORDER BY id LIMIT ?", (limit,)
+    ).fetchall()
+    scored = 0
+    for row in rows:
+        job = dict(row)
+        code = score.code_score(job, settings)
+        decision = decide.run(job, code, settings)
+        grp, reason = score.group(code, decision, settings)
+        conn.execute(
+            "UPDATE jobs SET grp=?, review_reason=?, score_json=?, decision_json=? WHERE id=?",
+            (
+                grp, reason, json.dumps(code),
+                None if decision is None else json.dumps(decision), job["id"],
+            ),
+        )
+        conn.commit()
+        if grp != "unscored":
+            scored += 1
+        if grp == "match" and matched is not None:
+            matched.append(job["id"])
+    left = conn.execute("SELECT COUNT(*) FROM jobs WHERE grp='unscored'").fetchone()[0]
+    return scored, left
+
+
 def main():
     conn = db.connect()
     try:
@@ -112,11 +145,19 @@ def main():
         try:
             jobs = collect(settings, errors)
             summary = run(conn, settings, jobs, errors)
+            matched = []
+            try:
+                summary["scored"], summary["unscored_left"] = score_unscored(
+                    conn, settings, matched=matched
+                )
+            finally:
+                summary["new_matches"] = matched
         except Exception as e:
             log.exception("run failed")
             errors.append(str(e))
             summary = {
                 "collected": 0, "new": 0, "kept": 0, "dropped": {}, "errors": errors,
+                "scored": 0, "unscored_left": 0,
             }
         status = "error" if summary["errors"] else "ok"
         conn.execute(
@@ -124,6 +165,7 @@ def main():
             (status, _iso(_now()), json.dumps(summary), run_id),
         )
         conn.commit()
+        telegram.send_run_summary(conn, run_id)
     finally:
         conn.close()
     return 0

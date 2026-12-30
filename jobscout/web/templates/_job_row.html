@@ -1,5 +1,5 @@
 <tr id="job-{{ j.id }}">
-  <td>{% if j.url %}<a href="{{ j.url }}" target="_blank" rel="noopener">{{ j.title }}</a>{% else %}{{ j.title }}{% endif %}</td>
+  <td><a href="/jobs/{{ j.id }}">{{ j.title }}</a></td>
   <td>{{ j.company }}</td>
   <td>{{ j.location or "" }}</td>
   <td>{{ j.remote_type or "" }}</td>

@@ -1,0 +1,25 @@
+{
+  "model": "jev",
+  "answers": {
+    "clearance_required": {
+      "type": "noul",
+      "noul": 0.04,
+      "confidence": 0.93,
+      "probabilities": {"yes": 0.04, "no": 0.96}
+    },
+    "seniority": {
+      "type": "choice",
+      "choice": "senior",
+      "confidence": 0.81,
+      "probabilities": {"junior": 0.01, "mid": 0.12, "senior": 0.81, "staff_principal": 0.05, "manager": 0.01}
+    },
+    "fit": {
+      "type": "score",
+      "score": 2.4,
+      "confidence": 0.77,
+      "probabilities": {"0": 0.02, "1": 0.1, "2": 0.5, "3": 0.38},
+      "legend": {"0": "no fit", "1": "stretch", "2": "within reach", "3": "strong match"}
+    }
+  },
+  "usage": {"prompt_tokens": 812, "completion_tokens": 24, "total_tokens": 836}
+}
