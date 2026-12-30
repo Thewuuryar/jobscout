@@ -1,17 +1,25 @@
+import copy
 import json
 import logging
 import os
 import secrets
+import subprocess
 import threading
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import (
+    FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse, Response,
+)
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.templating import Jinja2Templates
 
-from jobscout import db, decide, normalize, runner, scheduler, score, settings, telegram
+from jobscout import (
+    db, decide, factcheck, normalize, render, runner, scheduler, score, settings, tailor,
+    telegram,
+)
 
 log = logging.getLogger(__name__)
 
@@ -244,6 +252,162 @@ def job_ask(request: Request, job_id: int):
     finally:
         conn.close()
     return RedirectResponse(f"/jobs/{job_id}", status_code=303)
+
+
+def _tailor_base(conn, job_id):
+    """(job row, profile, settings, code-picked resume) for a job, or a 404."""
+    row = conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="no such job")
+    cfg = settings.load_settings(conn)
+    profile = settings.load_profile(conn)
+    code = _loads(row["score_json"]) or score.code_score(dict(row), cfg)
+    return row, profile, cfg, tailor.select(profile, code, cfg)
+
+
+def _final_resume(resume, draft):
+    """The code-picked resume with the rewritten summary and bullets swapped in by id."""
+    out = copy.deepcopy(resume)
+    out["summary"] = draft["summary"]
+    texts = {b["id"]: b["text"] for b in draft["bullets"]}
+    for role in out["roles"]:
+        for b in role["bullets"]:
+            b["text"] = texts.get(b["id"], b["text"])
+    return out
+
+
+def _tailor_page(request, conn, job_id, tid=None, error=None, status=200):
+    row, profile, cfg, resume = _tailor_base(conn, job_id)
+    ctx = {
+        "j": _view(row), "resume": resume, "error": error, "tid": None, "draft": None,
+        "diff_html": "", "problems": [], "approved": False, "answers": profile.answers,
+    }
+    if tid is not None:
+        t = conn.execute(
+            "SELECT * FROM tailorings WHERE id=? AND job_id=?", (tid, job_id)
+        ).fetchone()
+        if t is None:
+            raise HTTPException(status_code=404, detail="no such tailoring")
+        draft = _loads(t["draft_json"]) or {}
+        ctx.update(tid=tid, approved=bool(t["approved"]), diff_html=t["diff_html"] or "")
+        ctx["cover_letter"] = draft.get("cover_letter")
+        if t["approved"]:
+            ctx["pdf"] = bool(t["pdf_path"])
+        else:
+            ctx["draft"] = draft
+            ctx["problems"] = factcheck.check(draft, resume, profile, cfg)
+    return templates.TemplateResponse(request, "tailor.html", ctx, status_code=status)
+
+
+@protected.get("/jobs/{job_id}/tailor", response_class=HTMLResponse)
+def tailor_get(request: Request, job_id: int, tid: int | None = None):
+    conn = db.connect()
+    try:
+        return _tailor_page(request, conn, job_id, tid)
+    finally:
+        conn.close()
+
+
+@protected.post("/jobs/{job_id}/rewrite", response_class=HTMLResponse)
+def tailor_rewrite(request: Request, job_id: int, cover_letter: str = Form("")):
+    conn = db.connect()
+    try:
+        row, profile, cfg, resume = _tailor_base(conn, job_id)
+        try:
+            draft = tailor.rewrite(
+                dict(row), resume, profile, cfg, bool(cover_letter), conn=conn
+            )
+        except tailor.TailorError as e:
+            return _tailor_page(request, conn, job_id, error=str(e), status=502)
+    finally:
+        conn.close()
+    return RedirectResponse(
+        f"/jobs/{job_id}/tailor?tid={draft['tailoring_id']}", status_code=303
+    )
+
+
+def _render_failed(request, conn, job_id, tid, e):
+    log.error("render failed: %s", e)
+    return _tailor_page(
+        request, conn, job_id, tid=tid, error=f"PDF render failed: {e}", status=502
+    )
+
+
+@protected.post("/tailorings/{tailoring_id}/approve", response_class=HTMLResponse)
+def tailor_approve(request: Request, tailoring_id: int):
+    conn = db.connect()
+    try:
+        t = conn.execute(
+            "SELECT * FROM tailorings WHERE id=?", (tailoring_id,)
+        ).fetchone()
+        if t is None:
+            raise HTTPException(status_code=404, detail="no such tailoring")
+        job_id = t["job_id"]
+        row, profile, cfg, resume = _tailor_base(conn, job_id)
+        draft = _loads(t["draft_json"])
+        if not isinstance(draft, dict) or "bullets" not in draft:
+            raise HTTPException(status_code=400, detail="not a rewrite draft")
+        problems = factcheck.check(draft, resume, profile, cfg)
+        if problems:
+            raise HTTPException(
+                status_code=400, detail="fact check failed: " + "; ".join(problems)
+            )
+        try:
+            path = render.pdf(_final_resume(resume, draft), dict(row))
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
+            return _render_failed(request, conn, job_id, tailoring_id, e)
+        conn.execute(
+            "UPDATE tailorings SET approved=1, pdf_path=? WHERE id=?", (path, tailoring_id)
+        )
+        conn.execute("UPDATE jobs SET status='tailored' WHERE id=?", (job_id,))
+        conn.commit()
+    finally:
+        conn.close()
+    return RedirectResponse(f"/jobs/{job_id}/tailor?tid={tailoring_id}", status_code=303)
+
+
+@protected.post("/jobs/{job_id}/approve-plain", response_class=HTMLResponse)
+def tailor_approve_plain(request: Request, job_id: int):
+    conn = db.connect()
+    try:
+        row, _, _, resume = _tailor_base(conn, job_id)
+        try:
+            path = render.pdf(resume, dict(row))
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
+            return _render_failed(request, conn, job_id, None, e)
+        cur = conn.execute(
+            "INSERT INTO tailorings(job_id, created_at, draft_json, diff_html, approved, "
+            "pdf_path) VALUES(?, ?, ?, '', 1, ?)",
+            (
+                job_id,
+                datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                json.dumps(resume),
+                path,
+            ),
+        )
+        conn.execute("UPDATE jobs SET status='tailored' WHERE id=?", (job_id,))
+        conn.commit()
+        tid = cur.lastrowid
+    finally:
+        conn.close()
+    return RedirectResponse(f"/jobs/{job_id}/tailor?tid={tid}", status_code=303)
+
+
+@protected.get("/files/{tailoring_id}")
+def tailor_file(tailoring_id: int):
+    conn = db.connect()
+    try:
+        t = conn.execute(
+            "SELECT pdf_path FROM tailorings WHERE id=?", (tailoring_id,)
+        ).fetchone()
+    finally:
+        conn.close()
+    if t is None or not t["pdf_path"]:
+        raise HTTPException(status_code=404, detail="no file")
+    path = Path(t["pdf_path"]).resolve()
+    if not path.is_file() or not path.is_relative_to(render.output_dir().resolve()):
+        raise HTTPException(status_code=404, detail="no file")
+    return FileResponse(path, media_type="application/pdf", filename=path.name)
 
 
 @protected.post("/run", response_class=HTMLResponse)
