@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 # 10. jobscout: fixes from the first smoke run
 Goal: JobSpy defaults to Indeed only, model-call failures in the CLI print one clear error line instead of a traceback, PDF import stops printing pdfminer warnings, and the LinkedIn login works with LinkedIn's current login page.
@@ -127,7 +127,7 @@ Previous: [09. jobscout: drop Google Jobs and fix the deploy guide](/home/opench
   Risk: the visible copy of the form is not the one the user's headless Chromium gets, or the live button's accessible name is not exactly "Sign in". Only the user's live `smoke --linkedin` after the merge shows this.
   Escalate if: any test would write outside `tmp_path` (never into `/linkedin`).
 
-- [ ] 5. Close the plan and open the PR
+- [x] 5. Close the plan and open the PR
   Files:
     - Modify: `docs/plans/10-jobscout-smoke-fixes.md` (frontmatter and ticks)
     - Modify: `docs/plans/_index.md` (regenerated)
@@ -140,7 +140,7 @@ Previous: [09. jobscout: drop Google Jobs and fix the deploy guide](/home/opench
   Risk: none.
   Escalate if: CI fails on a test that passed in the container.
 
-- [ ] 6. Fix the deploy guide (outside the repo, not committed)
+- [x] 6. Fix the deploy guide (outside the repo, not committed)
   Files:
     - Modify: `/home/openchamber/.opencode/plan/guide-jobscout-deploy.md`
   Change:
