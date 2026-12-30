@@ -32,9 +32,9 @@ Run these inside the running container.
 
   Copy the file in first, for example `docker cp applied.csv jobscout:/tmp/applied.csv`.
 
-### Exporting applied URLs from JobNavigator
+### Building the applied-URLs CSV
 
-Export your applied jobs from JobNavigator, or copy their posting URLs, into a CSV whose first line is `url`, with one URL per line:
+Put the posting URLs of jobs you already applied to into a CSV whose first line is `url`, one URL per line:
 
 ```
 url

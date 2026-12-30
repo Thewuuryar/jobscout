@@ -155,7 +155,7 @@ Previous: [01. LiteLLM decision models](/home/openchamber/.opencode/plan/01-lite
     - `python -m jobscout.cli smoke`: runs each enabled source once with the first title, the first place and `results_per_search=3`, and prints a count and any error per source. It writes nothing to the database.
     - `python -m jobscout.cli import-applied <csv>`: reads a CSV with a `url` column into `applied` (ignoring duplicates) and prints the count.
     - `.env.example`: every env var name from the design reference, one per line, as `NAME=` with no values.
-    - README: build (`docker build -t jobscout .`), the env vars, the commands above, and how to export applied URLs from JobNavigator into a CSV with a `url` column.
+    - README: build (`docker build -t jobscout .`), the env vars, the commands above, and how to build a CSV of applied job URLs with a `url` column.
     - Set this plan's frontmatter to `status: done` in this step's commit.
   Done when: `.venv/bin/python -m pytest -q` passes (the test covers `import-applied` on a temp CSV and DB); `grep -vE '^[A-Z_][A-Z0-9_]*=$' .env.example` prints nothing; `docker build -q -t jobscout .` exits 0; `sh scripts/plan-index.sh --check` exits 0.
   Risk: none.

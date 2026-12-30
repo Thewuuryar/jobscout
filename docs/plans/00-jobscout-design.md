@@ -5,7 +5,7 @@ status: reference
 Every design decision for jobscout, agreed with the user on 2026-12-30. Plans 02, 04, 05 and 06 implement it. When a plan step and this file disagree, the step wins on what to build now, and this file wins on behaviour.
 
 ## Why
-JobNavigator (github.com/vesaias/JobNavigator) burns tokens because it sends every scraped job, plus every resume, to Claude Sonnet. jobscout does collecting, filtering and most scoring in plain code, makes one cheap decision-model call per job, and makes chat-LLM calls only when the user presses a button.
+Existing AI job-search tools burn tokens because they send every scraped job, plus every resume, to a large chat model. jobscout does collecting, filtering and most scoring in plain code, makes one cheap decision-model call per job, and makes chat-LLM calls only when the user presses a button.
 
 ## Decisions
 - **Host**: ubuntu02 (192.168.1.13). Local models only through Ollama on the Mac mini (192.168.1.31:11434). No models inside the container (no GLiNER, no embedding models).
@@ -56,7 +56,7 @@ JobNavigator (github.com/vesaias/JobNavigator) burns tokens because it sends eve
 - **LinkedIn** (plan 06): one Playwright persistent profile per account.
   - **Main account**: reads only the Recommended and Top applicant collections, ≤5 pages a day.
   - **Mock account**: only looks up the employer's apply link, and only for jobs the user shortlists.
-  - **Safety**: a daily cap per account. A captcha, a checkpoint or a second HTTP 429 in a run pauses that account for 24 h and shows a banner. It never solves captchas. A PIN box on the web page handles login checks. JobNavigator's cookies are not imported.
+  - **Safety**: a daily cap per account. A captcha, a checkpoint or a second HTTP 429 in a run pauses that account for 24 h and shows a banner. It never solves captchas. A PIN box on the web page handles login checks. No cookies are imported from other tools.
   - **Delays**: 1.5–3 s per card, 3–5 s per page load, 2–4 s between pages, 5–8 s between collections, 60–120 s after a 429, 2 s between apply-link lookups.
   - **ToS**: the user accepts the LinkedIn terms-of-service risk.
 - **No cleanup job**: old jobs stay in the database; their statuses hide them.
