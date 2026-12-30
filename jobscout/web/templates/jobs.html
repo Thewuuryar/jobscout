@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Jobs{% endblock %}
+{% block content %}
+<h1>Jobs</h1>
+<p>
+  <button hx-post="/run" hx-target="#run-result" hx-swap="innerHTML">Run now</button>
+  <span id="run-result"></span>
+</p>
+<p>
+  Last run:
+  {% if last_run %}
+    {{ last_run.status }}, started {{ last_run.started_at }}{% if last_run.finished_at %}, finished {{ last_run.finished_at }}{% endif %}
+    {% if last_run.summary %}
+      &ndash; collected {{ last_run.summary.get("collected", 0) }},
+      new {{ last_run.summary.get("new", 0) }},
+      kept {{ last_run.summary.get("kept", 0) }}
+      {% if last_run.summary.get("dropped") %}
+        (dropped: {% for reason, n in last_run.summary["dropped"].items() %}{{ reason }} {{ n }}{% if not loop.last %}, {% endif %}{% endfor %})
+      {% endif %}
+      {% for e in last_run.summary.get("errors", []) %}<br>error: {{ e }}{% endfor %}
+    {% endif %}
+  {% else %}
+    none yet
+  {% endif %}
+</p>
+<p>
+  {% for g in groups %}
+    {% if g == grp %}<strong>{{ g }} ({{ counts.get(g, 0) }})</strong>{% else %}<a href="/?grp={{ g }}">{{ g }} ({{ counts.get(g, 0) }})</a>{% endif %}
+    {% if not loop.last %} | {% endif %}
+  {% endfor %}
+</p>
+<table>
+  <thead>
+    <tr><th>Title</th><th>Company</th><th>Location</th><th>Remote</th><th>Pay</th><th>Status</th><th></th></tr>
+  </thead>
+  <tbody>
+    {% for j in jobs %}{% include "_job_row.html" %}{% else %}
+    <tr><td colspan="7">No jobs in this group.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

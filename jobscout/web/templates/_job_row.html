@@ -1,0 +1,13 @@
+<tr id="job-{{ j.id }}">
+  <td>{% if j.url %}<a href="{{ j.url }}" target="_blank" rel="noopener">{{ j.title }}</a>{% else %}{{ j.title }}{% endif %}</td>
+  <td>{{ j.company }}</td>
+  <td>{{ j.location or "" }}</td>
+  <td>{{ j.remote_type or "" }}</td>
+  <td>{{ j.pay }}</td>
+  <td>
+    <select name="status" hx-post="/jobs/{{ j.id }}/status" hx-target="#job-{{ j.id }}" hx-swap="outerHTML">
+      {% for s in j.statuses %}<option value="{{ s }}"{% if s == j.status %} selected{% endif %}>{{ s }}</option>{% endfor %}
+    </select>
+  </td>
+  <td>{% if j.apply_url %}<a href="{{ j.apply_url }}" target="_blank" rel="noopener">Apply</a>{% endif %}</td>
+</tr>

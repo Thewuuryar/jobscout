@@ -1,9 +1,11 @@
 import os
 from pathlib import Path
 from typing import Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
-from pydantic import BaseModel, ConfigDict, ValidationError
+from apscheduler.triggers.cron import CronTrigger
+from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 
 DEFAULTS = Path(__file__).with_name("defaults")
 
@@ -24,6 +26,24 @@ class Schedule(Model):
     cron: str = "0 7,17 * * *"
     timezone: str = "America/Los_Angeles"
     run_timeout_min: int = 45
+
+    @field_validator("timezone")
+    @classmethod
+    def _check_timezone(cls, v):
+        try:
+            ZoneInfo(v)
+        except (ZoneInfoNotFoundError, ValueError, OSError) as e:
+            raise ValueError(f"unknown timezone {v!r}") from e
+        return v
+
+    @field_validator("cron")
+    @classmethod
+    def _check_cron(cls, v):
+        try:
+            CronTrigger.from_crontab(v, timezone=ZoneInfo("UTC"))
+        except ValueError as e:
+            raise ValueError(f"bad cron {v!r}: {e}") from e
+        return v
 
 
 class Place(Model):

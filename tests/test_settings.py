@@ -45,6 +45,17 @@ def test_unknown_key_named(tmp_path):
     assert kv(conn, "settings_yaml") == before
 
 
+def test_bad_cron_and_timezone_not_saved(tmp_path):
+    conn = conn_for(tmp_path)
+    settings.load_settings(conn)
+    before = kv(conn, "settings_yaml")
+    errors = settings.save_settings(conn, "schedule:\n  cron: not a cron\n")
+    assert any(e.startswith("schedule.cron:") for e in errors)
+    errors = settings.save_settings(conn, "schedule:\n  timezone: Mars/Base\n")
+    assert any(e.startswith("schedule.timezone:") for e in errors)
+    assert kv(conn, "settings_yaml") == before
+
+
 def test_round_trip(tmp_path):
     conn = conn_for(tmp_path)
     data = yaml.safe_load((settings.DEFAULTS / "settings.yaml").read_text())

@@ -109,7 +109,7 @@ Previous: [01. LiteLLM decision models](/home/openchamber/.opencode/plan/01-lite
   Risk: JobSpy breaks when job boards change; the per-call try/except keeps that contained.
   Escalate if: a JobSpy column named in Context is missing from version 1.5.1.
 
-- [ ] 6. Filters, runner, scheduler and job list page
+- [x] 6. Filters, runner, scheduler and job list page
   Files:
     - Create: `jobscout/filters.py`, `jobscout/runner.py`, `jobscout/scheduler.py`
     - Create: `jobscout/web/templates/jobs.html`
