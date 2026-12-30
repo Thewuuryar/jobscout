@@ -26,6 +26,9 @@ def html(name):
 def test_detect_block_fixtures():
     assert linkedin.detect_block(html("login.html"), "https://www.linkedin.com/login") == "login"
     assert linkedin.detect_block(html("login.html"), FEED) == "login"
+    assert linkedin.detect_block(
+        html("login_2026.html"), "https://www.linkedin.com/uas/login?session_redirect=x"
+    ) == "login"
     assert linkedin.detect_block("<p>hi</p>", "https://www.linkedin.com/authwall?x=1") == "login"
     assert linkedin.detect_block(
         html("pin_checkpoint.html"), "https://www.linkedin.com/checkpoint/challenge/abc"
@@ -99,6 +102,35 @@ class FakePage:
     def wait_for_load_state(self, state):
         pass
 
+    def locator(self, selector):
+        return FakeLocator(self, selector)
+
+    def get_by_role(self, role, name=None, exact=None):
+        return FakeLocator(self, f"role={role}[name={name}]")
+
+
+class FakeLocator:
+    def __init__(self, page, key, fill_error=None):
+        self.page, self.key, self.fill_error = page, key, fill_error
+
+    def filter(self, **kw):
+        return self
+
+    @property
+    def first(self):
+        return self
+
+    def fill(self, value):
+        if self.fill_error:
+            raise self.fill_error
+        self.page.filled[self.key] = value
+
+    def click(self):
+        self.page.click(self.key)
+
+
+LOGIN_FIELDS = {linkedin.USERNAME_INPUT: "me@example.com", linkedin.PASSWORD_INPUT: "pw"}
+
 
 def test_ensure_login_password(monkeypatch, tmp_path):
     conn = setup_env(monkeypatch, tmp_path)
@@ -106,8 +138,36 @@ def test_ensure_login_password(monkeypatch, tmp_path):
     monkeypatch.setenv("LINKEDIN_MAIN_PASSWORD", "pw")
     page = FakePage([(FEED, html("login.html")), (FEED, html("recommended.html"))])
     assert linkedin.ensure_login(page, "main", conn, sleep=lambda s: None)
-    assert page.filled == {"#username": "me@example.com", "#password": "pw"}
+    assert page.filled == LOGIN_FIELDS
     assert linkedin.get_state(conn, "main")["state"] == "ok"
+
+
+def test_ensure_login_2026_page(monkeypatch, tmp_path):
+    conn = setup_env(monkeypatch, tmp_path)
+    monkeypatch.setenv("LINKEDIN_MAIN_EMAIL", "me@example.com")
+    monkeypatch.setenv("LINKEDIN_MAIN_PASSWORD", "pw")
+    page = FakePage([
+        ("https://www.linkedin.com/uas/login?session_redirect=x", html("login_2026.html")),
+        (FEED, html("recommended.html")),
+    ])
+    assert linkedin.ensure_login(page, "main", conn, sleep=lambda s: None)
+    assert page.filled == LOGIN_FIELDS
+    assert linkedin.get_state(conn, "main")["state"] == "ok"
+
+
+def test_ensure_login_form_missing_saves_page(monkeypatch, tmp_path):
+    conn = setup_env(monkeypatch, tmp_path)
+    monkeypatch.setenv("JOBSCOUT_LINKEDIN_DIR", str(tmp_path / "li"))
+    (tmp_path / "li").mkdir()
+    monkeypatch.setenv("LINKEDIN_MAIN_EMAIL", "me@example.com")
+    monkeypatch.setenv("LINKEDIN_MAIN_PASSWORD", "pw")
+    page = FakePage([("https://www.linkedin.com/uas/login", html("login_2026.html"))])
+    page.locator = lambda selector: FakeLocator(page, selector, fill_error=TimeoutError("no form"))
+    assert not linkedin.ensure_login(page, "main", conn, sleep=lambda s: None)
+    st = linkedin.get_state(conn, "main")
+    assert st["state"] == "needs_login"
+    assert st["last_error"].startswith("login form not found")
+    assert (tmp_path / "li" / "main-login-failed.html").exists()
 
 
 def test_ensure_login_pin(monkeypatch, tmp_path):

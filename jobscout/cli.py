@@ -8,6 +8,7 @@ import sys
 import time
 from pathlib import Path
 
+import openai
 import yaml
 
 from jobscout import db, score
@@ -215,12 +216,23 @@ def evaluate(args):
     return 0
 
 
+def _model_error(e):
+    print(
+        f"error: model call failed: {e}. Check that the LiteLLM key in LITELLM_API_KEY "
+        "may use the model in settings models.seed.",
+        file=sys.stderr,
+    )
+    return 1
+
+
 def seed_skills(args):
     from jobscout import tailor
 
     conn = db.connect()
     try:
         text, errors = tailor.seed_skills(conn, args.jobs)
+    except openai.APIError as e:
+        return _model_error(e)
     finally:
         conn.close()
     print(text)
@@ -231,6 +243,7 @@ def seed_skills(args):
 
 def _read_source(path):
     if path.suffix.lower() == ".pdf":
+        logging.getLogger("pdfminer").setLevel(logging.ERROR)
         import pdfplumber
 
         with pdfplumber.open(path) as pdf:
@@ -251,6 +264,8 @@ def import_profile(args):
     conn = db.connect()
     try:
         text, errors = tailor.import_profile(conn, files)
+    except openai.APIError as e:
+        return _model_error(e)
     finally:
         conn.close()
     print(text)
