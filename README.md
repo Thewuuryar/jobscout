@@ -10,6 +10,8 @@ See the design reference: [docs/plans/00-jobscout-design.md](docs/plans/00-jobsc
 docker build -t jobscout .
 ```
 
+Each push to `main` that passes the tests publishes `ghcr.io/thewuuryar/jobscout:latest` and `ghcr.io/thewuuryar/jobscout:sha-<short sha>`. The homelab stack pulls `:latest`. To fetch it by hand: `docker pull ghcr.io/thewuuryar/jobscout:latest`.
+
 ## Environment variables
 
 Secrets and deployment settings are environment variables only. Copy `.env.example` and fill in the values (the LinkedIn ones are optional until the LinkedIn plan).
