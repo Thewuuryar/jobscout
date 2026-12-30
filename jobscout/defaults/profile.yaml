@@ -1,0 +1,25 @@
+name: Your Name
+contact:
+  email: you@example.com
+  phone: "555-0100"
+  location: Los Angeles, CA
+  links: []
+summary: Systems engineer with ten years running Linux fleets.
+roles:
+  - id: example-role
+    title: Systems Engineer
+    org: Example Corp
+    start: "2018-01"
+    end: present
+    bullets:
+      - id: example-role-1
+        text: Managed 200 Linux servers with Ansible, so patching finished in one night.
+      - id: example-role-2
+        text: Moved 12 services to Kubernetes, which cut deploy time from an hour to five minutes.
+        tags: [Kubernetes]
+education:
+  - B.S. Computer Science, Example University
+certs: []
+answers:
+  - q: Are you authorized to work in the US?
+    a: "Yes"

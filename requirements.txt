@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+jinja2
+python-multipart
+pyyaml
+pydantic>=2
+apscheduler>=3.10,<4
+python-jobspy==1.5.1
+httpx
+playwright==1.66.0
+pytest

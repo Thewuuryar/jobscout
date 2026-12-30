@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{% block title %}jobscout{% endblock %}</title>
+  <script src="https://unpkg.com/htmx.org@2"></script>
+</head>
+<body>
+  <nav>
+    <a href="/">Jobs</a> |
+    <a href="/settings">Settings</a> |
+    <a href="/profile">Profile</a>
+  </nav>
+  {% block content %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,40 @@
+{
+  "SearchResult": {
+    "SearchResultCount": 2,
+    "SearchResultCountAll": 2,
+    "SearchResultItems": [
+      {
+        "MatchedObjectId": "800000001",
+        "MatchedObjectDescriptor": {
+          "PositionID": "24-IT-0001",
+          "PositionTitle": "IT Specialist (SYSADMIN)",
+          "PositionURI": "https://www.usajobs.gov/job/800000001",
+          "ApplyURI": ["https://www.usajobs.gov/job/800000001?apply=1"],
+          "PositionLocationDisplay": "Los Angeles, California",
+          "OrganizationName": "Department of the Navy",
+          "PositionRemuneration": [
+            {"MinimumRange": "112345.00", "MaximumRange": "146000.00", "RateIntervalCode": "PA", "Description": "Per Year"}
+          ],
+          "PublicationStartDate": "2026-12-20T00:00:00.0000",
+          "UserArea": {"Details": {"JobSummary": "Administer Linux servers for the fleet."}}
+        }
+      },
+      {
+        "MatchedObjectId": "800000002",
+        "MatchedObjectDescriptor": {
+          "PositionID": "24-IT-0002",
+          "PositionTitle": "IT Technician",
+          "PositionURI": "https://www.usajobs.gov/job/800000002",
+          "ApplyURI": ["https://www.usajobs.gov/job/800000002?apply=1"],
+          "PositionLocationDisplay": "San Diego, California",
+          "OrganizationName": "Department of Veterans Affairs",
+          "PositionRemuneration": [
+            {"MinimumRange": "35.50", "MaximumRange": "45.25", "RateIntervalCode": "PH", "Description": "Per Hour"}
+          ],
+          "PublicationStartDate": "2026-12-22T00:00:00.0000",
+          "UserArea": {"Details": {"JobSummary": "Support desktops and servers."}}
+        }
+      }
+    ]
+  }
+}

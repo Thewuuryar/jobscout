@@ -1,0 +1,134 @@
+"""One collect-and-filter pass. Run as `python -m jobscout.runner`."""
+import json
+import logging
+import os
+import sys
+from datetime import datetime, timedelta, timezone
+
+from jobscout import db, filters, normalize, settings as settings_mod
+
+log = logging.getLogger(__name__)
+
+JOB_COLUMNS = [
+    "source", "source_id", "url", "apply_url", "title", "company", "location_text",
+    "state", "city", "remote_type", "salary_min", "salary_max", "salary_interval",
+    "salary_source", "description", "posted_at",
+]
+
+
+def _now():
+    return datetime.now(timezone.utc)
+
+
+def _iso(dt):
+    return dt.isoformat(timespec="seconds")
+
+
+def active_run(conn, timeout_min):
+    """Return the `running` runs row started less than timeout_min ago, or None."""
+    cutoff = _iso(_now() - timedelta(minutes=timeout_min))
+    return conn.execute(
+        "SELECT * FROM runs WHERE status='running' AND started_at > ? "
+        "ORDER BY id DESC LIMIT 1",
+        (cutoff,),
+    ).fetchone()
+
+
+def fail_running(conn, message):
+    """Mark every `running` run as error (used after a timeout or a crash)."""
+    summary = json.dumps({"errors": [message]})
+    conn.execute(
+        "UPDATE runs SET status='error', finished_at=?, summary_json=? WHERE status='running'",
+        (_iso(_now()), summary),
+    )
+    conn.commit()
+
+
+def collect(settings, errors):
+    """Collect from every source; a failing source is recorded in errors, not raised."""
+    from jobscout.sources import jobspy_src, usajobs
+
+    sources = [("jobspy", jobspy_src.collect)]
+    if settings.sources.usajobs and os.environ.get("USAJOBS_API_KEY"):
+        sources.append(("usajobs", usajobs.collect))
+    jobs = []
+    for name, fn in sources:
+        try:
+            jobs.extend(fn(settings))
+        except Exception as e:  # one broken source must not stop the run
+            log.exception("source %s failed", name)
+            errors.append(f"{name}: {e}")
+    return jobs
+
+
+def run(conn, settings, jobs, errors=None):
+    """Dedupe, filter and insert already-collected jobs. Returns the summary dict."""
+    errors = list(errors or [])
+    seen = {r["dedup_key"] for r in conn.execute("SELECT dedup_key FROM jobs")}
+    summary = {"collected": len(jobs), "new": 0, "kept": 0, "dropped": {}, "errors": errors}
+    now = _iso(_now())
+    for job in jobs:
+        key = normalize.dedup_key(
+            job.get("company"), job.get("title"), job.get("city"), job.get("state")
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        summary["new"] += 1
+        keep, reason = filters.apply(job, settings, conn)
+        if not keep:
+            summary["dropped"][reason] = summary["dropped"].get(reason, 0) + 1
+            continue
+        unclear = job.get("remote_type") == "unclear"
+        row = {c: job.get(c) for c in JOB_COLUMNS}
+        row.update(
+            dedup_key=key,
+            first_seen=now,
+            status="new",
+            grp="review" if unclear else "unscored",
+            review_reason="location wording" if unclear else None,
+        )
+        cols = ", ".join(row)
+        marks = ", ".join("?" for _ in row)
+        conn.execute(f"INSERT INTO jobs ({cols}) VALUES ({marks})", list(row.values()))
+        summary["kept"] += 1
+    conn.commit()
+    return summary
+
+
+def main():
+    conn = db.connect()
+    try:
+        settings = settings_mod.load_settings(conn)
+        if active_run(conn, settings.schedule.run_timeout_min):
+            log.info("a run is already in progress")
+            return 0
+        cur = conn.execute(
+            "INSERT INTO runs (started_at, status) VALUES (?, 'running')", (_iso(_now()),)
+        )
+        conn.commit()
+        run_id = cur.lastrowid
+        errors = []
+        try:
+            jobs = collect(settings, errors)
+            summary = run(conn, settings, jobs, errors)
+        except Exception as e:
+            log.exception("run failed")
+            errors.append(str(e))
+            summary = {
+                "collected": 0, "new": 0, "kept": 0, "dropped": {}, "errors": errors,
+            }
+        status = "error" if summary["errors"] else "ok"
+        conn.execute(
+            "UPDATE runs SET status=?, finished_at=?, summary_json=? WHERE id=?",
+            (status, _iso(_now()), json.dumps(summary), run_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return 0
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    sys.exit(main())

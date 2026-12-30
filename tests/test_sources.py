@@ -1,0 +1,107 @@
+import json
+import sys
+import types
+from pathlib import Path
+
+import pandas as pd
+
+from jobscout.settings import Settings
+from jobscout.sources import jobspy_src, usajobs
+
+FIX = Path(__file__).with_name("fixtures")
+
+
+def _load(name):
+    return json.loads((FIX / name).read_text())
+
+
+def test_jobspy_map_row_direct_salary():
+    job = jobspy_src.map_row(_load("jobspy_sample.json")[0])
+    assert job["source"] == "indeed" and job["source_id"] == "in-abc123"
+    assert job["url"].startswith("https://www.indeed.com")
+    assert job["apply_url"] == "https://acme.example.com/careers/1"
+    assert (job["city"], job["state"]) == ("Los Angeles", "CA")
+    assert (job["salary_min"], job["salary_max"], job["salary_interval"]) == (150000, 180000, "yearly")
+    assert job["salary_source"] == "direct_data"
+    assert job["remote_type"] == "onsite"
+    assert job["posted_at"] == "2026-12-29"
+
+
+def test_jobspy_map_row_nan_salary_remote_text_fallback():
+    job = jobspy_src.map_row(_load("jobspy_sample.json")[1])
+    assert job["remote_type"] == "remote"
+    assert job["apply_url"] is None and job["posted_at"] is None
+    assert (job["salary_min"], job["salary_max"], job["salary_interval"]) == (60, 75, "hourly")
+    assert job["salary_source"] == "description"
+
+
+def test_jobspy_map_row_no_salary_and_timestamp():
+    row = _load("jobspy_sample.json")[2]
+    job = jobspy_src.map_row(row)
+    assert (job["city"], job["state"]) == ("Irvine", "CA")
+    assert job["salary_min"] is None and job["salary_max"] is None
+    assert job["salary_interval"] is None and job["salary_source"] is None
+    row["date_posted"] = pd.Timestamp("2026-12-28")
+    row["min_amount"] = float("nan")
+    assert jobspy_src.map_row(row)["posted_at"].startswith("2026-12-28")
+    row["date_posted"] = pd.NaT
+    assert jobspy_src.map_row(row)["posted_at"] is None
+
+
+def test_usajobs_map_item():
+    items = _load("usajobs_sample.json")["SearchResult"]["SearchResultItems"]
+    a, b = (usajobs.map_item(i) for i in items)
+    assert a["source"] == "usajobs" and a["source_id"] == "800000001"
+    assert a["title"] == "IT Specialist (SYSADMIN)"
+    assert a["company"] == "Department of the Navy"
+    assert a["url"] == "https://www.usajobs.gov/job/800000001"
+    assert a["apply_url"].endswith("?apply=1")
+    assert (a["city"], a["state"]) == ("Los Angeles", "CA")
+    assert (a["salary_min"], a["salary_max"], a["salary_interval"]) == (112345.0, 146000.0, "yearly")
+    assert a["posted_at"].startswith("2026-12-20")
+    assert a["description"] == "Administer Linux servers for the fleet."
+    assert (b["salary_min"], b["salary_max"], b["salary_interval"]) == (35.5, 45.25, "hourly")
+
+
+def test_jobspy_collect_with_fake_scrape(monkeypatch):
+    calls = []
+
+    def fake_scrape(**kw):
+        calls.append(kw)
+        if len(calls) == 1:
+            raise RuntimeError("blocked")
+        return pd.DataFrame(_load("jobspy_sample.json")[:1])
+
+    monkeypatch.setitem(sys.modules, "jobspy", types.SimpleNamespace(scrape_jobs=fake_scrape))
+    s = Settings(titles={"Systems Engineer": ["SRE"]})
+    jobs = jobspy_src.collect(s)
+    # 2 titles x (1 place + 1 remote) searches; the first one raised and was skipped
+    assert len(calls) == 4 and len(jobs) == 3
+    assert calls[0]["location"] == "Los Angeles, CA" and calls[0]["distance"] == 40
+    assert calls[1]["is_remote"] is True and calls[1]["location"] == "United States"
+
+
+def test_usajobs_collect_dedupes_and_survives_errors(monkeypatch):
+    payload = _load("usajobs_sample.json")
+    calls = []
+
+    class Resp:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return payload
+
+    def fake_get(url, **kw):
+        calls.append(kw)
+        if len(calls) == 1:
+            raise RuntimeError("down")
+        return Resp()
+
+    monkeypatch.setattr(usajobs.httpx, "get", fake_get)
+    s = Settings(titles={"Systems Engineer": ["SRE"]})
+    jobs = usajobs.collect(s)
+    assert len(calls) == 2
+    assert [j["source_id"] for j in jobs] == ["800000001", "800000002"]
+    assert calls[1]["params"]["JobCategoryCode"] == "2210"
+    assert calls[1]["timeout"] == 30
