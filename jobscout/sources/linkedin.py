@@ -6,11 +6,13 @@ solved: a captcha or checkpoint pauses the account for 24 h. Playwright is impor
 the callers; nothing here needs a browser except `open_context` and `ensure_login`.
 """
 import contextlib
+import html as html_lib
 import json
 import logging
 import os
 import random
 import re
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
@@ -39,6 +41,8 @@ AFTER_LOAD_DELAY = (3, 5)
 BETWEEN_PAGES_DELAY = (2, 4)
 BETWEEN_COLLECTIONS_DELAY = (5, 8)
 RETRY_429_DELAY = (60, 120)
+BETWEEN_LOOKUPS_DELAY = 2
+QUEUE_KEY = "li_lookup_queue"
 
 DEFAULT_STATE = {
     "state": "needs_login",  # ok | needs_login | needs_pin | paused
@@ -421,30 +425,33 @@ def _wait(sleep, rng):
     sleep(random.uniform(*rng))
 
 
-def _load(page, url, conn, sleep, count=False, now=None) -> bool:
-    """Open url as the main account. False means stop (the account is paused or needs login).
+def _load(page, url, conn, sleep, count=False, now=None, account="main",
+          after=AFTER_LOAD_DELAY) -> bool:
+    """Open url as `account`. False means stop (the account is paused or needs login).
 
     A 429 waits 60-120 s and retries once; a second 429 pauses. Every page is checked with
-    detect_block before it is read. `count` charges the page against the daily cap."""
+    detect_block before it is read. `count` charges the page against the daily cap; `after` is
+    the (min, max) wait after the load, or None for no wait."""
     resp = page.goto(url)
     if count:
-        record_action(conn, "main", now=now)
+        record_action(conn, account, now=now)
     if getattr(resp, "status", None) == 429:
         _wait(sleep, RETRY_429_DELAY)
         resp = page.goto(url)
         if getattr(resp, "status", None) == 429:
-            pause(conn, "main", "second HTTP 429", now=now)
+            pause(conn, account, "second HTTP 429", now=now)
             return False
-    _wait(sleep, AFTER_LOAD_DELAY)
+    if after:
+        _wait(sleep, after)
     kind = detect_block(page.content(), page.url)
     if kind == "captcha":
-        pause(conn, "main", "captcha shown", now=now)
+        pause(conn, account, "captcha shown", now=now)
     elif kind == "checkpoint":
-        pause(conn, "main", "unexpected checkpoint", now=now)
+        pause(conn, account, "unexpected checkpoint", now=now)
     elif kind == "login":
-        state = get_state(conn, "main")
+        state = get_state(conn, account)
         state.update(state="needs_login", last_error="logged out")
-        save_state(conn, "main", state)
+        save_state(conn, account, state)
     return kind == "ok"
 
 
@@ -516,3 +523,156 @@ def collect_main(conn, settings, info=None, sleep=time.sleep, browser=None, now=
                     return jobs
                 jobs.append(_job(card, parse_description(page.content())))
     return jobs
+
+
+# --- mock account: apply-link lookups -------------------------------------------------------
+
+_lookup_lock = threading.Lock()
+
+
+def get_queue(conn) -> list[int]:
+    row = conn.execute("SELECT value FROM kv WHERE key=?", (QUEUE_KEY,)).fetchone()
+    try:
+        queue = json.loads(row["value"]) if row else []
+    except ValueError:
+        queue = []
+    return [i for i in queue if isinstance(i, int)] if isinstance(queue, list) else []
+
+
+def _save_queue(conn, queue):
+    conn.execute(
+        "INSERT OR REPLACE INTO kv(key, value) VALUES(?, ?)", (QUEUE_KEY, json.dumps(queue))
+    )
+    conn.commit()
+
+
+def queue_lookup(conn, job_id):
+    """Queue a LinkedIn job for an apply-link lookup. Other (or unknown) jobs are ignored."""
+    row = conn.execute("SELECT source FROM jobs WHERE id=?", (job_id,)).fetchone()
+    if row is None or not (row["source"] or "").startswith("linkedin"):
+        return
+    queue = get_queue(conn)
+    if job_id not in queue:
+        _save_queue(conn, queue + [job_id])
+
+
+def _unqueue(conn, job_id):
+    _save_queue(conn, [i for i in get_queue(conn) if i != job_id])
+
+
+class _Anchors(HTMLParser):
+    """Anchors with an http(s) href: (href, text + aria-label)."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.found = []
+        self.open = None  # [href, label, depth]
+
+    def handle_starttag(self, tag, attrs):
+        if self.open:
+            if tag == "a":
+                self.open[2] += 1
+            return
+        if tag == "a":
+            d = dict(attrs)
+            self.open = [d.get("href") or "", d.get("aria-label") or "", 1]
+
+    def handle_endtag(self, tag):
+        if self.open and tag == "a":
+            self.open[2] -= 1
+            if self.open[2] == 0:
+                self.found.append((self.open[0], self.open[1]))
+                self.open = None
+
+    def handle_data(self, data):
+        if self.open:
+            self.open[1] += " " + data
+
+
+_APPLY_JSON = re.compile(r'"(?:companyApplyUrl|applyUrl)"\s*:\s*"((?:[^"\\]|\\.)*)"')
+
+
+def _external(url) -> bool:
+    m = re.match(r"https?://([^/?#:]+)", url or "", re.I)
+    host = m.group(1).lower() if m else ""
+    return bool(host) and host != "linkedin.com" and not host.endswith(".linkedin.com")
+
+
+def parse_apply_url(html) -> str | None:
+    """The employer's apply link of a job view page, or None.
+
+    First an `<a>` to a non-linkedin.com host whose text or aria-label contains "Apply", then an
+    `applyUrl` / `companyApplyUrl` value in embedded JSON (also inside HTML-escaped `<code>`)."""
+    parser = _Anchors()
+    parser.feed(html)
+    parser.close()
+    for href, label in parser.found:
+        href = href.strip()
+        if "apply" in label.lower() and _external(href):
+            return href
+    for text in (html, html_lib.unescape(html)):
+        for m in _APPLY_JSON.finditer(text):
+            try:
+                url = json.loads('"' + m.group(1) + '"').strip()
+            except ValueError:
+                continue
+            if _external(url):
+                return url
+    return None
+
+
+def _view_id(job):
+    if job["source_id"]:
+        return str(job["source_id"]).strip()
+    m = re.search(r"/jobs/view/(?:[^/?#]*-)?(\d+)", job["url"] or "")
+    return m.group(1) if m else None
+
+
+def run_lookups(conn, settings, account="mock", sleep=time.sleep, browser=None, now=None) -> int:
+    """Look up the employer apply link of queued (shortlisted) jobs with the mock account.
+
+    Returns the number of links found. Only the mock account is allowed. Stops at the daily
+    cap or when the account is blocked; blocked/failed jobs stay queued, jobs whose page loads
+    without an apply link are dropped from the queue."""
+    if account != "mock":
+        raise ValueError("apply-link lookups use the mock account only")
+    email, password = _creds("mock")
+    if not (settings.linkedin.enabled and email and password):
+        return 0
+    if not get_queue(conn) or not can_act(conn, "mock", settings, now):
+        return 0
+    if not _lookup_lock.acquire(blocking=False):
+        return 0
+    found = 0
+    try:
+        with (browser or _browser)("mock") as context:
+            page = context.new_page()
+            if not ensure_login(page, "mock", conn, sleep=sleep):
+                return found
+            first = True
+            for job_id in get_queue(conn):
+                if not can_act(conn, "mock", settings, now):
+                    break
+                job = conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+                view = _view_id(job) if job else None
+                if view is None:  # gone, or no LinkedIn id to open
+                    _unqueue(conn, job_id)
+                    continue
+                if not first:
+                    sleep(BETWEEN_LOOKUPS_DELAY)
+                first = False
+                try:
+                    if not _load(page, f"{BASE_URL}/jobs/view/{view}/", conn, sleep,
+                                 count=True, now=now, account="mock", after=None):
+                        break
+                    url = parse_apply_url(page.content())
+                except Exception:
+                    log.exception("linkedin lookup of job %s failed", job_id)
+                    continue
+                if url:
+                    conn.execute("UPDATE jobs SET apply_url=? WHERE id=?", (url, job_id))
+                    found += 1
+                _unqueue(conn, job_id)
+    finally:
+        _lookup_lock.release()
+    return found

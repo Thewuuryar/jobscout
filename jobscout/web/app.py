@@ -186,6 +186,11 @@ def job_status(request: Request, job_id: int, status: str = Form("")):
         if cur.rowcount == 0:
             raise HTTPException(status_code=404, detail="no such job")
         row = conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+        if status == "shortlisted":
+            try:
+                linkedin.queue_lookup(conn, job_id)
+            except Exception:
+                log.exception("queue_lookup failed for job %s", job_id)
     finally:
         conn.close()
     return templates.TemplateResponse(request, "_job_row.html", {"j": _view(row)})
@@ -549,11 +554,30 @@ def linkedin_get(request: Request):
                 "cap": linkedin.cap(account, cfg),
                 "last_error": state["last_error"],
             })
+        queue_len = len(linkedin.get_queue(conn))
     finally:
         conn.close()
     return templates.TemplateResponse(
-        request, "linkedin.html", {"accounts": accounts, "enabled": cfg.linkedin.enabled}
+        request,
+        "linkedin.html",
+        {"accounts": accounts, "enabled": cfg.linkedin.enabled, "queue_len": queue_len},
     )
+
+
+def _lookups_thread():
+    conn = db.connect()
+    try:
+        linkedin.run_lookups(conn, settings.load_settings(conn))
+    except Exception:
+        log.exception("linkedin lookups failed")
+    finally:
+        conn.close()
+
+
+@protected.post("/linkedin/lookups")
+def linkedin_lookups():
+    threading.Thread(target=_lookups_thread, daemon=True).start()
+    return RedirectResponse("/linkedin", status_code=303)
 
 
 @protected.post("/linkedin/{account}/pin")

@@ -71,7 +71,7 @@ Previous: [05. jobscout: profile, tailoring and PDF](/home/openchamber/.opencode
   Risk: account restriction; the caps and pauses limit it.
   Escalate if: the main account cannot reach the collections pages at all in the manual check (step 5).
 
-- [ ] 4. Mock-account apply-link lookup for shortlisted jobs
+- [x] 4. Mock-account apply-link lookup for shortlisted jobs
   Files:
     - Modify: `jobscout/sources/linkedin.py`, `jobscout/runner.py`, `jobscout/web/app.py`, `jobscout/telegram.py`
     - Modify: `tests/test_linkedin.py`

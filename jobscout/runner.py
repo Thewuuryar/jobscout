@@ -155,6 +155,13 @@ def main():
         run_id = cur.lastrowid
         errors = []
         try:
+            from jobscout.sources import linkedin
+
+            linkedin.run_lookups(conn, settings)
+        except Exception as e:
+            log.exception("linkedin lookups failed")
+            errors.append(f"linkedin_lookups: {e}")
+        try:
             info = {}
             jobs = collect(settings, errors)
             jobs.extend(collect_linkedin(conn, settings, errors, info))

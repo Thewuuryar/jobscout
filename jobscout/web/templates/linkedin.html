@@ -23,4 +23,11 @@
   </form>
 </section>
 {% endfor %}
+<section id="lookups">
+  <h2>Apply-link lookups</h2>
+  <p>Queued: <strong>{{ queue_len }}</strong></p>
+  <form method="post" action="/linkedin/lookups">
+    <button type="submit">Look up now</button>
+  </form>
+</section>
 {% endblock %}

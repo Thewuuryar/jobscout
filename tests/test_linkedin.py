@@ -1,8 +1,10 @@
 import contextlib
+import threading
 import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from jobscout import runner
@@ -440,3 +442,231 @@ def test_runner_main_records_linkedin_error(monkeypatch, tmp_path):
         runner.db.connect().execute("SELECT summary_json FROM runs").fetchone()[0]
     )
     assert summary["errors"][0].startswith("linkedin_main: ")
+
+
+# --- mock account: apply-link lookups --------------------------------------------------------
+
+from test_runner import add_job  # noqa: E402
+from jobscout import telegram  # noqa: E402
+
+
+def test_parse_apply_url():
+    assert linkedin.parse_apply_url(html("job_view.html")) == (
+        "https://careers.example.com/apply/42?src=linkedin"
+    )
+    assert linkedin.parse_apply_url(html("job_view_json.html")) == "https://example.com/apply/42"
+    inline = '<script>{"applyUrl":"https:\\u002F\\u002Fjobs.example.org\\u002Fa?x=1\\u0026y=2"}</script>'
+    assert linkedin.parse_apply_url(inline) == "https://jobs.example.org/a?x=1&y=2"
+    aria = '<a aria-label="Apply on company website" href="https://x.example.com/j"><svg></svg></a>'
+    assert linkedin.parse_apply_url(aria) == "https://x.example.com/j"
+    assert linkedin.parse_apply_url(html("job_view_main.html")) is None
+    only_li = '<a href="https://www.linkedin.com/x">Apply</a><a href="https://a.test/">Home</a>'
+    assert linkedin.parse_apply_url(only_li) is None
+    assert linkedin.parse_apply_url("") is None
+
+
+def queue(conn):
+    return linkedin.get_queue(conn)
+
+
+def test_queue_lookup_filters_and_dedups(monkeypatch, tmp_path):
+    conn = setup_env(monkeypatch, tmp_path)
+    a = add_job(conn, dedup_key="a", source="linkedin_main", source_id="1")
+    b = add_job(conn, dedup_key="b", source="jobspy", source_id="2")
+    linkedin.queue_lookup(conn, a)
+    linkedin.queue_lookup(conn, a)
+    linkedin.queue_lookup(conn, b)
+    linkedin.queue_lookup(conn, 999)
+    assert queue(conn) == [a]
+
+
+def test_status_route_and_telegram_queue_on_shortlist_only(monkeypatch, tmp_path):
+    conn = setup_env(monkeypatch, tmp_path)
+    a = add_job(conn, dedup_key="a", source="linkedin_main", source_id="1")
+    b = add_job(conn, dedup_key="b", source="linkedin_main", source_id="2")
+    c = add_job(conn, dedup_key="c", source="jobspy", source_id="3")
+    client = TestClient(app)
+    client.post(f"/jobs/{a}/status", data={"status": "applied"}, auth=AUTH)
+    assert queue(conn) == []
+    assert client.post(f"/jobs/{a}/status", data={"status": "shortlisted"}, auth=AUTH).status_code == 200
+    client.post(f"/jobs/{c}/status", data={"status": "shortlisted"}, auth=AUTH)
+    assert queue(conn) == [a]
+
+    # a failing queue_lookup does not break the status change
+    monkeypatch.setattr(linkedin, "queue_lookup", lambda *a: 1 / 0)
+    r = client.post(f"/jobs/{b}/status", data={"status": "shortlisted"}, auth=AUTH)
+    assert r.status_code == 200
+    assert conn.execute("SELECT status FROM jobs WHERE id=?", (b,)).fetchone()[0] == "shortlisted"
+    monkeypatch.undo()
+
+    monkeypatch.setenv("APP_PASSWORD", "x")
+    monkeypatch.setenv("JOBSCOUT_DB", str(tmp_path / "t.db"))
+    monkeypatch.setenv("TELEGRAM_TOKEN", "t")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "5")
+    monkeypatch.setattr(telegram, "api", lambda method, **p: [])
+
+    def cq(data):
+        return {"id": "1", "data": data, "message": {"chat": {"id": 5}, "message_id": 9}}
+
+    telegram.handle_callback(conn, cq(f"sk:{b}"))
+    assert queue(conn) == [a]
+    telegram.handle_callback(conn, cq(f"sl:{b}"))
+    assert queue(conn) == [a, b]
+    d = add_job(conn, dedup_key="d", source="indeed", source_id="4")
+    telegram.handle_callback(conn, cq(f"sl:{d}"))
+    assert queue(conn) == [a, b]
+
+
+MOCK_FEED = FEED
+
+
+class LookupPage:
+    """Feed is ok; /jobs/view/<id>/ plays the scripted (status, html) per job id."""
+
+    def __init__(self, pages):
+        self.pages, self.visited = pages, []
+        self.url, self._html = "", ""
+
+    def goto(self, url):
+        self.visited.append(url)
+        self.url = url
+        if url == FEED:
+            self._html = html("recommended.html")
+            return Resp(200)
+        seq = self.pages[url.rstrip("/").rsplit("/", 1)[-1]]
+        status, self._html = seq.pop(0) if len(seq) > 1 else seq[0]
+        return Resp(status)
+
+    def content(self):
+        return self._html
+
+
+def mock_browser(page):
+    @contextlib.contextmanager
+    def browser(account):
+        assert account == "mock"
+
+        class Ctx:
+            def new_page(self):
+                return page
+
+        yield Ctx()
+
+    return browser
+
+
+def lookup_env(monkeypatch, tmp_path, n=2):
+    conn = setup_env(monkeypatch, tmp_path)
+    monkeypatch.setenv("LINKEDIN_MOCK_EMAIL", "m@example.com")
+    monkeypatch.setenv("LINKEDIN_MOCK_PASSWORD", "pw")
+    monkeypatch.delenv("LINKEDIN_MAIN_EMAIL", raising=False)
+    cfg = Settings()
+    cfg.linkedin.enabled = True
+    ids = [
+        add_job(conn, dedup_key=f"k{i}", source="linkedin_main", source_id=str(100 + i),
+                apply_url=None, url=f"{VIEW}{100 + i}/")
+        for i in range(n)
+    ]
+    for i in ids:
+        linkedin.queue_lookup(conn, i)
+    return conn, cfg, ids
+
+
+def apply_of(conn, job_id):
+    return conn.execute("SELECT apply_url FROM jobs WHERE id=?", (job_id,)).fetchone()[0]
+
+
+def test_run_lookups_rejects_main(monkeypatch, tmp_path):
+    conn, cfg, _ = lookup_env(monkeypatch, tmp_path)
+    with pytest.raises(ValueError):
+        linkedin.run_lookups(conn, cfg, account="main", browser=mock_browser(None))
+
+
+def test_run_lookups_sets_apply_url_and_empties_queue(monkeypatch, tmp_path):
+    conn, cfg, (a, b) = lookup_env(monkeypatch, tmp_path)
+    page = LookupPage({"100": [(200, html("job_view.html"))], "101": [(200, html("job_view_main.html"))]})
+    sleeps = []
+    n = linkedin.run_lookups(conn, cfg, sleep=sleeps.append, browser=mock_browser(page), now=NOW)
+    assert n == 1
+    assert apply_of(conn, a) == "https://careers.example.com/apply/42?src=linkedin"
+    assert apply_of(conn, b) is None  # page loaded but has no link: dropped, not retried
+    assert queue(conn) == []
+    assert sleeps == [2]  # one 2 s wait between the two lookups
+    assert page.visited == [FEED, f"{VIEW}100/", f"{VIEW}101/"]
+    assert linkedin.get_state(conn, "mock")["count"] == 2
+    assert linkedin.get_state(conn, "main")["count"] == 0
+
+
+def test_run_lookups_skipped_when_off(monkeypatch, tmp_path):
+    conn, cfg, _ = lookup_env(monkeypatch, tmp_path)
+
+    def no_browser(account):
+        raise AssertionError("browser opened")
+
+    cfg.linkedin.enabled = False
+    assert linkedin.run_lookups(conn, cfg, browser=no_browser, now=NOW) == 0
+    cfg.linkedin.enabled = True
+    monkeypatch.delenv("LINKEDIN_MOCK_PASSWORD")
+    assert linkedin.run_lookups(conn, cfg, browser=no_browser, now=NOW) == 0
+    monkeypatch.setenv("LINKEDIN_MOCK_PASSWORD", "pw")
+    linkedin.record_action(conn, "mock", cfg.linkedin.mock_lookups_per_day, now=NOW)
+    assert linkedin.run_lookups(conn, cfg, browser=no_browser, now=NOW) == 0
+    assert len(queue(conn)) == 2
+
+
+def test_run_lookups_respects_cap(monkeypatch, tmp_path):
+    conn, cfg, (a, b) = lookup_env(monkeypatch, tmp_path)
+    cfg.linkedin.mock_lookups_per_day = 1
+    page = LookupPage({"100": [(200, html("job_view.html"))], "101": [(200, html("job_view.html"))]})
+    n = linkedin.run_lookups(conn, cfg, sleep=lambda s: None, browser=mock_browser(page), now=NOW)
+    assert n == 1 and queue(conn) == [b] and apply_of(conn, b) is None
+
+
+def test_run_lookups_captcha_pauses_and_keeps_queue(monkeypatch, tmp_path):
+    conn, cfg, (a, b) = lookup_env(monkeypatch, tmp_path)
+    page = LookupPage({"100": [(200, html("captcha.html"))], "101": [(200, html("job_view.html"))]})
+    n = linkedin.run_lookups(conn, cfg, sleep=lambda s: None, browser=mock_browser(page), now=NOW)
+    assert n == 0 and queue(conn) == [a, b]
+    st = linkedin.get_state(conn, "mock")
+    assert st["state"] == "paused" and st["last_error"] == "captcha shown"
+    assert page.visited == [FEED, f"{VIEW}100/"]
+
+
+def test_run_lookups_429_retry_then_pause(monkeypatch, tmp_path):
+    conn, cfg, (a, b) = lookup_env(monkeypatch, tmp_path)
+    page = LookupPage({"100": [(429, ""), (200, html("job_view.html"))], "101": [(429, "")]})
+    sleeps = []
+    n = linkedin.run_lookups(conn, cfg, sleep=sleeps.append, browser=mock_browser(page), now=NOW)
+    assert n == 1 and queue(conn) == [b]
+    assert any(60 <= s <= 120 for s in sleeps)
+    assert linkedin.get_state(conn, "mock")["state"] == "paused"
+
+
+def test_runner_main_calls_lookups_and_records_error(monkeypatch, tmp_path):
+    conn = setup_env(monkeypatch, tmp_path)
+    conn.close()
+    monkeypatch.setattr(runner, "collect", lambda settings, errors: [])
+    monkeypatch.setattr(linkedin, "collect_main", lambda *a, **k: [])
+    calls = []
+    monkeypatch.setattr(linkedin, "run_lookups", lambda conn, settings, **kw: calls.append(1) or 0)
+    assert runner.main() == 0 and calls == [1]
+    monkeypatch.setattr(linkedin, "run_lookups", lambda *a, **k: 1 / 0)
+    assert runner.main() == 0
+    summaries = [
+        json.loads(r[0]) for r in runner.db.connect().execute("SELECT summary_json FROM runs ORDER BY id")
+    ]
+    assert summaries[0]["errors"] == []
+    assert summaries[1]["errors"][0].startswith("linkedin_lookups: ")
+
+
+def test_post_linkedin_lookups_and_queue_shown(monkeypatch, tmp_path):
+    conn, cfg, _ = lookup_env(monkeypatch, tmp_path)
+    started = threading.Event()
+    monkeypatch.setattr(linkedin, "run_lookups", lambda conn, settings, **kw: started.set() or 0)
+    client = TestClient(app)
+    assert client.post("/linkedin/lookups").status_code == 401
+    r = client.post("/linkedin/lookups", auth=AUTH, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/linkedin"
+    assert started.wait(5)
+    page = client.get("/linkedin", auth=AUTH).text
+    assert "Look up now" in page and "Queued: <strong>2</strong>" in page
