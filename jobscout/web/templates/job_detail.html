@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}{{ j.title }}{% endblock %}
+{% block content %}
+<p><a href="/?grp={{ j.grp or 'unscored' }}">&larr; Back to jobs</a></p>
+<h1>{{ j.title }}</h1>
+<p>
+  {{ j.company }} &ndash; {{ j.location or "" }}{% if j.remote_type %} ({{ j.remote_type }}){% endif %}<br>
+  Pay: {{ j.pay }}<br>
+  Group: {{ j.grp }}<br>
+  {% if j.url %}<a href="{{ j.url }}" target="_blank" rel="noopener">Posting</a>{% endif %}
+  {% if j.apply_url %} | <a href="{{ j.apply_url }}" target="_blank" rel="noopener">Apply</a>{% endif %}
+</p>
+<p>
+  Status:
+  <select name="status" hx-post="/jobs/{{ j.id }}/status" hx-swap="none">
+    {% for s in j.statuses %}<option value="{{ s }}"{% if s == j.status %} selected{% endif %}>{{ s }}</option>{% endfor %}
+  </select>
+</p>
+
+{% if error %}<p style="color:#b00"><strong>Ask LLM failed:</strong> {{ error }}</p>{% endif %}
+
+{% if j.review_reason %}<p>Review reason: {{ j.review_reason }}</p>{% endif %}
+{% if j.grp == "review" %}
+<form method="post" action="/jobs/{{ j.id }}/ask">
+  <button type="submit">Ask LLM</button>
+</form>
+{% endif %}
+{% if j.llm_note %}<p>LLM note: {{ j.llm_note }}</p>{% endif %}
+
+<h2>Code score</h2>
+{% if code %}
+<ul>
+  <li>Coverage: {{ "%.0f"|format(code.coverage * 100) }}%</li>
+  <li>Held: {{ code.held|join(", ") or "none" }}</li>
+  <li>Missing: {{ code.missing|join(", ") or "none" }}</li>
+  <li>Blockers: {{ code.blockers|join(", ") or "none" }}</li>
+</ul>
+{% else %}
+<p>Not scored yet.</p>
+{% endif %}
+
+<h2>Decision answers</h2>
+{% if decision %}
+<table>
+  <thead><tr><th>Question</th><th>Value</th><th>Confidence</th></tr></thead>
+  <tbody>
+    {% for q, a in decision.items() %}
+    <tr><td>{{ q }}</td><td>{{ a.value }}</td><td>{{ "%.2f"|format(a.confidence) }}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No decision answers.</p>
+{% endif %}
+
+<h2>Posting</h2>
+<pre style="white-space:pre-wrap">{{ j.description }}</pre>
+{% endblock %}

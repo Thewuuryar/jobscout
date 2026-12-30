@@ -7,11 +7,11 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import HTMLResponse, PlainTextResponse, Response
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.templating import Jinja2Templates
 
-from jobscout import db, normalize, runner, scheduler, settings
+from jobscout import db, decide, normalize, runner, scheduler, score, settings
 
 log = logging.getLogger(__name__)
 
@@ -170,6 +170,72 @@ def job_status(request: Request, job_id: int, status: str = Form("")):
     finally:
         conn.close()
     return templates.TemplateResponse(request, "_job_row.html", {"j": _view(row)})
+
+
+def _loads(text):
+    try:
+        return json.loads(text or "null")
+    except ValueError:
+        return None
+
+
+def _detail(request, row, error=None):
+    view = _view(row)
+    view["description"] = row["description"] or ""
+    view["grp"] = row["grp"]
+    view["review_reason"] = row["review_reason"]
+    view["llm_note"] = row["llm_note"]
+    return templates.TemplateResponse(
+        request,
+        "job_detail.html",
+        {
+            "j": view,
+            "code": _loads(row["score_json"]),
+            "decision": _loads(row["decision_json"]),
+            "error": error,
+        },
+        status_code=502 if error else 200,
+    )
+
+
+@protected.get("/jobs/{job_id}", response_class=HTMLResponse)
+def job_detail(request: Request, job_id: int):
+    conn = db.connect()
+    try:
+        row = conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        raise HTTPException(status_code=404, detail="no such job")
+    return _detail(request, row)
+
+
+@protected.post("/jobs/{job_id}/ask", response_class=HTMLResponse)
+def job_ask(request: Request, job_id: int):
+    conn = db.connect()
+    try:
+        row = conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="no such job")
+        if row["grp"] != "review":
+            raise HTTPException(status_code=400, detail="job is not in review")
+        cfg = settings.load_settings(conn)
+        job = dict(row)
+        code = _loads(row["score_json"]) or score.code_score(job, cfg)
+        try:
+            decision, note = decide.escalate(job, code, cfg)
+        except decide.EscalationError as e:
+            return _detail(request, row, error=str(e))
+        grp, reason = score.group(code, decision, cfg)
+        conn.execute(
+            "UPDATE jobs SET grp=?, review_reason=?, score_json=?, decision_json=?, "
+            "llm_note=? WHERE id=?",
+            (grp, reason, json.dumps(code), json.dumps(decision), note, job_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return RedirectResponse(f"/jobs/{job_id}", status_code=303)
 
 
 @protected.post("/run", response_class=HTMLResponse)

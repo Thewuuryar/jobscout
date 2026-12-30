@@ -1,10 +1,13 @@
 """The one cheap decision call per job: POST {LITELLM_BASE_URL}/v1/systemone."""
+import json
 import logging
 import os
+from typing import Literal
 
 import httpx
+from pydantic import BaseModel, Field, ValidationError
 
-from jobscout import skills
+from jobscout import llm, skills
 
 log = logging.getLogger(__name__)
 
@@ -83,6 +86,81 @@ def parse_answers(data) -> dict:
             raise ValueError(f"unknown answer type {kind!r}")
         out[name] = {"value": value, "confidence": 1.0 if conf is None else float(conf)}
     return out
+
+
+class EscalationError(Exception):
+    pass
+
+
+class Escalation(BaseModel):
+    fit: Literal["no fit", "stretch", "within reach", "strong match"]
+    seniority: Literal["junior", "mid", "senior", "staff_principal", "manager"]
+    clearance_required: bool
+    remote_usa_ok: bool | None = None
+    must_have: dict[str, bool] = {}
+    title_relevant: bool | None = None
+    confidence: float = Field(ge=0, le=1)
+    note: str = ""
+
+
+ESCALATION_SYSTEM = (
+    "You judge one job posting for a candidate. Rules: judge only from the posting text "
+    "and the code score given; the code score is computed by code and is correct. "
+    "fit is how well the candidate's held skills fit the job. must_have has one entry per "
+    "missing skill: true only when the posting treats it as a hard requirement. Use null "
+    "for remote_usa_ok or title_relevant when the posting does not say. confidence is "
+    "your certainty from 0 to 1.\n"
+    "Reply with only a JSON object of this shape:\n"
+    '{"fit": "no fit"|"stretch"|"within reach"|"strong match", '
+    '"seniority": "junior"|"mid"|"senior"|"staff_principal"|"manager", '
+    '"clearance_required": bool, "remote_usa_ok": bool|null, '
+    '"must_have": {"<skill>": bool}, "title_relevant": bool|null, '
+    '"confidence": number 0-1, "note": "one or two sentences"}'
+)
+
+
+def escalate(job, code, settings, client=None):
+    """Ask the escalation chat model about one job.
+
+    Returns ({question: {"value", "confidence"}}, note). Raises EscalationError on failure.
+    """
+    messages = [
+        {"role": "system", "content": ESCALATION_SYSTEM},
+        {
+            "role": "user",
+            "content": f"{build_state(job)}\n\nCode score:\n{json.dumps(code)}",
+        },
+    ]
+    client = client or llm.chat_client()
+    reply = None
+    for attempt in range(2):
+        try:
+            resp = client.chat.completions.create(
+                model=settings.models.escalation,
+                response_format={"type": "json_object"},
+                messages=messages,
+            )
+        except Exception as e:
+            raise EscalationError(f"LLM call failed: {e}") from e
+        try:
+            reply = Escalation.model_validate_json(resp.choices[0].message.content or "")
+            break
+        except (ValidationError, AttributeError, IndexError, TypeError) as e:
+            log.error("escalation reply invalid (attempt %d): %s", attempt + 1, e)
+    if reply is None:
+        raise EscalationError("LLM returned invalid JSON twice")
+    conf = reply.confidence
+    answers = {"fit": reply.fit, "seniority": reply.seniority}
+    for q in ("clearance_required", "remote_usa_ok", "title_relevant"):
+        v = getattr(reply, q)
+        answers[q] = None if v is None else float(v)
+    for n, name in enumerate(code["missing"][:3], start=1):
+        if name in reply.must_have:
+            answers[f"must_have_{n}"] = float(reply.must_have[name])
+    decision = {
+        q: {"value": v, "confidence": conf} for q, v in answers.items() if v is not None
+    }
+    return decision, reply.note
 
 
 def run(job, code, settings, client=None):

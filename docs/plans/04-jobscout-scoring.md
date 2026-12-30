@@ -94,7 +94,7 @@ Previous: [03. jobscout stack and inventory](/home/openchamber/.opencode/plan/03
   Risk: the real response may differ from the fixture.
   Escalate if: the user's plan 01 test output shows a different response shape than the design reference.
 
-- [ ] 4. Job detail page, Review and the Ask LLM button
+- [x] 4. Job detail page, Review and the Ask LLM button
   Files:
     - Modify: `jobscout/decide.py` (add `escalate`)
     - Create: `jobscout/web/templates/job_detail.html`
