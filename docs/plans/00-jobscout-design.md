@@ -10,7 +10,7 @@ JobNavigator (github.com/vesaias/JobNavigator) burns tokens because it sends eve
 ## Decisions
 - **Host**: ubuntu02 (192.168.1.13). Local models only through Ollama on the Mac mini (192.168.1.31:11434). No models inside the container (no GLiNER, no embedding models).
 - **AI calls**: everything goes through the LiteLLM proxy with a jobscout virtual key. Decisions use `POST {LITELLM_BASE_URL}/v1/systemone` (System One format). Chat uses the OpenAI Python client: `OpenAI(base_url=LITELLM_BASE_URL, api_key=LITELLM_API_KEY)`. The model for each task is a setting, never hard-coded.
-- **Decision models**: `jev` (OpenRouter `openrouter/typesafe/jev-1.14`) with LiteLLM fallback to `clef-flash-local` (Ollama on the Mac). Rejected: Cloudflare clef-flash.
+- **Decision models**: `jev` (TypeSafe API direct, `typesafe/jev-1.14.0` with `TYPESAFE_API_KEY`; switched from OpenRouter in plan 03) with LiteLLM fallback to `clef-flash-local` (Ollama on the Mac). Rejected: Cloudflare clef-flash.
 - **System One response shape**: `{"model", "answers": {<q>: {"type", "noul"|"choice"|"score", "confidence", "probabilities", "legend"}}, "usage"}`. A `score` answer is a float with a `legend` mapping `"0"`, `"1"`… to the criteria labels. A `noul` without `confidence` uses `max(p, 1-p)`.
 - **Model weak spots**: Jev is unreliable at counting and dates. Salary, years of experience, dates and skill coverage are computed in code, never asked of the model.
 - **One container**: one service `jobscout` runs FastAPI + HTMX (web, port 8790), the APScheduler 3 scheduler, and a Telegram polling thread. Each scrape/score pass runs as a child process (`python -m jobscout.runner`) with a timeout, so a hung scrape cannot freeze the web page. Rejected: separate web and worker services.
