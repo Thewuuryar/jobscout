@@ -11,7 +11,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse,
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.templating import Jinja2Templates
 
-from jobscout import db, decide, normalize, runner, scheduler, score, settings
+from jobscout import db, decide, normalize, runner, scheduler, score, settings, telegram
 
 log = logging.getLogger(__name__)
 
@@ -36,9 +36,17 @@ def require_auth(creds: HTTPBasicCredentials | None = Depends(basic)):
 @asynccontextmanager
 async def lifespan(app):
     started = os.environ.get("JOBSCOUT_NO_SCHEDULER") != "1"
+    stop = threading.Event()
+    poller = None
     if started:
         scheduler.start()
+        if telegram.enabled():
+            poller = threading.Thread(
+                target=telegram.poll_forever, args=(stop,), daemon=True
+            )
+            poller.start()
     yield
+    stop.set()
     if started:
         scheduler.shutdown()
 

@@ -114,7 +114,7 @@ Previous: [03. jobscout stack and inventory](/home/openchamber/.opencode/plan/03
   Risk: none.
   Escalate if: none.
 
-- [ ] 5. Telegram alerts and buttons
+- [x] 5. Telegram alerts and buttons
   Files:
     - Create: `jobscout/telegram.py`
     - Modify: `jobscout/web/app.py` (start the polling thread in the lifespan), `jobscout/runner.py` (send the summary at the end of a run)

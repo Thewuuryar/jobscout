@@ -5,7 +5,9 @@ import os
 import sys
 from datetime import datetime, timedelta, timezone
 
-from jobscout import db, decide, filters, normalize, score, settings as settings_mod
+from jobscout import (
+    db, decide, filters, normalize, score, settings as settings_mod, telegram,
+)
 
 log = logging.getLogger(__name__)
 
@@ -98,8 +100,10 @@ def run(conn, settings, jobs, errors=None):
     return summary
 
 
-def score_unscored(conn, settings, limit=MAX_SCORED_PER_RUN):
-    """Score up to `limit` unscored jobs. Returns (scored, unscored_left)."""
+def score_unscored(conn, settings, limit=MAX_SCORED_PER_RUN, matched=None):
+    """Score up to `limit` unscored jobs. Returns (scored, unscored_left).
+
+    If `matched` is a list, the ids of jobs that became `match` are appended to it."""
     rows = conn.execute(
         "SELECT * FROM jobs WHERE grp='unscored' ORDER BY id LIMIT ?", (limit,)
     ).fetchall()
@@ -119,6 +123,8 @@ def score_unscored(conn, settings, limit=MAX_SCORED_PER_RUN):
         conn.commit()
         if grp != "unscored":
             scored += 1
+        if grp == "match" and matched is not None:
+            matched.append(job["id"])
     left = conn.execute("SELECT COUNT(*) FROM jobs WHERE grp='unscored'").fetchone()[0]
     return scored, left
 
@@ -139,7 +145,13 @@ def main():
         try:
             jobs = collect(settings, errors)
             summary = run(conn, settings, jobs, errors)
-            summary["scored"], summary["unscored_left"] = score_unscored(conn, settings)
+            matched = []
+            try:
+                summary["scored"], summary["unscored_left"] = score_unscored(
+                    conn, settings, matched=matched
+                )
+            finally:
+                summary["new_matches"] = matched
         except Exception as e:
             log.exception("run failed")
             errors.append(str(e))
@@ -153,6 +165,7 @@ def main():
             (status, _iso(_now()), json.dumps(summary), run_id),
         )
         conn.commit()
+        telegram.send_run_summary(conn, run_id)
     finally:
         conn.close()
     return 0
