@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 # 02. jobscout: collect and filter
 Goal: Build the jobscout container with collection from JobSpy and USAJobs, plain-code filtering, a YAML settings editor, a job list page and a scheduler.
@@ -146,7 +146,7 @@ Previous: [01. LiteLLM decision models](/home/openchamber/.opencode/plan/01-lite
   Risk: none.
   Escalate if: none.
 
-- [ ] 7. CLI commands, env example and final check
+- [x] 7. CLI commands, env example and final check
   Files:
     - Create: `jobscout/cli.py`, `.env.example`
     - Modify: `README.md`, `docs/plans/02-jobscout-collect.md` (frontmatter)
