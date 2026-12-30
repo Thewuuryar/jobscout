@@ -46,7 +46,7 @@ cutoffs:
   reach_max_years_short: 2
   confidence_min: 0.7
 sources:
-  jobspy_sites: [indeed, linkedin, google]
+  jobspy_sites: [indeed]
   results_per_search: 30
   hours_old: 36
   usajobs: true

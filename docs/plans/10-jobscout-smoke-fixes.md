@@ -48,7 +48,7 @@ Previous: [09. jobscout: drop Google Jobs and fix the deploy guide](/home/opench
   Risk: none.
   Escalate if: `git log -1 origin/main` is not at or after `8ee55d4`, or `docs/plans/09-jobscout-guide-fixes.md` exists on `main` (plan 09 was run after all).
 
-- [ ] 2. Default JobSpy to Indeed only
+- [x] 2. Default JobSpy to Indeed only
   Files:
     - Modify: `jobscout/defaults/settings.yaml` (line 49)
     - Modify: `jobscout/settings.py` (class `Sources`, line 75)

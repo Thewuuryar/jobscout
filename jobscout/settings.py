@@ -72,7 +72,7 @@ class Cutoffs(Model):
 
 
 class Sources(Model):
-    jobspy_sites: list[str] = ["indeed", "linkedin", "google"]
+    jobspy_sites: list[str] = ["indeed"]
     results_per_search: int = 30
     hours_old: int = 36
     usajobs: bool = True
