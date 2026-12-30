@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 # 05. jobscout: profile, tailoring and PDF
 Goal: Pick resume bullets for a job in code, optionally reword them with one LLM call, fact-check the result, and build an approved PDF with RenderCV.
@@ -94,7 +94,7 @@ Previous: [04. jobscout: scoring, Review and Telegram](/home/openchamber/.openco
   Risk: RenderCV adds Typst and fonts; the image grows.
   Escalate if: RenderCV rejects the generated YAML in a way the current docs don't explain, or cannot produce a single-column layout; stop before writing a custom template.
 
-- [ ] 6. Close the plan
+- [x] 6. Close the plan
   Files:
     - Modify: `README.md`, `docs/plans/05-jobscout-tailoring.md` (frontmatter), `docs/plans/_index.md`
   Change: the README gets a "Profile and tailoring" section covering `import-profile`, `seed-skills`, the tailor page and where PDFs land. Set this plan's frontmatter to `status: done` and regenerate the index.
