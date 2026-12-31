@@ -1,7 +1,7 @@
 """Fact check a tailoring draft against the resume, the profile and the settings."""
 import re
 
-from jobscout import skills
+from jobscout.s02_score import skills
 
 NUMBER_RE = re.compile(r"\d[\d,.]*%?")
 

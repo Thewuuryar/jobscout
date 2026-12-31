@@ -109,7 +109,7 @@ Previous: [11. jobscout: LinkedIn login race, saved block pages, and account pro
   Risk: `linkedin.py` has two lazy importers, in `cli.py` and `telegram.py`. A missed lazy import only fails at runtime. The grep catches it.
   Escalate if: `tests/test_linkedin.py` or `tests/test_smoke_linkedin.py` fails after the imports are fixed.
 
-- [ ] 4. Move the scoring modules to `jobscout/s02_score/`
+- [x] 4. Move the scoring modules to `jobscout/s02_score/`
   Files:
     - Create: `jobscout/s02_score/__init__.py` (empty)
     - Create: `jobscout/s02_score/skills.py`, `jobscout/s02_score/score.py`, `jobscout/s02_score/decide.py` (via `git mv`)

@@ -1,4 +1,4 @@
-from jobscout import skills
+from jobscout.s02_score import skills
 from jobscout._shared.settings import Settings, Skill
 
 

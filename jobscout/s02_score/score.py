@@ -1,7 +1,7 @@
 """Code score and group assignment: everything about a job that plain code can decide."""
 import re
 
-from jobscout import skills
+from jobscout.s02_score import skills
 from jobscout.s01_collect import filters
 
 _CLEARANCE_RE = re.compile(

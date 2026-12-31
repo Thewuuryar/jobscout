@@ -12,7 +12,7 @@ import openai
 import yaml
 
 from jobscout._shared import db
-from jobscout import score
+from jobscout.s02_score import score
 from jobscout._shared.settings import DEFAULTS, Settings
 
 

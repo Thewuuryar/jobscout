@@ -139,7 +139,7 @@ def test_poll_forever_handles_updates_and_stops(calls, monkeypatch):
 
 
 def test_score_unscored_collects_new_matches(tmp_path, monkeypatch):
-    from jobscout import decide
+    from jobscout.s02_score import decide
     from jobscout._shared.settings import Settings
     from tests.test_decide import add_unscored, good
 

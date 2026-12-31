@@ -8,7 +8,7 @@ import httpx
 from pydantic import BaseModel, Field, ValidationError
 
 from jobscout._shared import llm
-from jobscout import skills
+from jobscout.s02_score import skills
 
 log = logging.getLogger(__name__)
 

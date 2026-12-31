@@ -5,7 +5,7 @@ import yaml
 from fastapi.testclient import TestClient
 
 from jobscout._shared import llm, settings
-from jobscout import score
+from jobscout.s02_score import score
 from jobscout._shared.settings import Settings, Skill
 from jobscout.web.app import app
 
