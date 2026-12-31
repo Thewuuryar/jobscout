@@ -12,12 +12,15 @@ DEFAULTS = Path(__file__).with_name("defaults")
 ENV_VARS = [
     "HOST_IP", "APP_PASSWORD", "PUBLIC_URL", "TZ", "JOBSCOUT_DB",
     "LITELLM_BASE_URL", "LITELLM_API_KEY", "TELEGRAM_TOKEN", "TELEGRAM_CHAT_ID",
-    "USAJOBS_API_KEY", "USAJOBS_EMAIL",
+    "USAJOBS_API_KEY", "USAJOBS_EMAIL", "ADZUNA_APP_ID", "ADZUNA_APP_KEY",
     "LINKEDIN_MAIN_EMAIL", "LINKEDIN_MAIN_PASSWORD",
     "LINKEDIN_MOCK_EMAIL", "LINKEDIN_MOCK_PASSWORD",
 ]
 
-SOURCE_NAMES = ("jobspy", "usajobs", "neogov", "edjoin", "higheredjobs", "linkedin_main")
+SOURCE_NAMES = (
+    "jobspy", "usajobs", "neogov", "edjoin", "higheredjobs", "ats_boards",
+    "adzuna", "weworkremotely", "himalayas", "remoteok", "linkedin_main",
+)
 
 
 class Model(BaseModel):
@@ -109,6 +112,33 @@ class HigherEdJobs(Model):
     categories: list[int] = [173, 163, 162]
 
 
+class AtsBoards(Model):
+    enabled: bool = True
+    greenhouse: dict[str, str] = {}
+    ashby: dict[str, str] = {}
+    lever: dict[str, str] = {}
+    smartrecruiters: dict[str, str] = {}
+
+
+class Adzuna(Model):
+    enabled: bool = True
+    results_per_page: int = 50
+    max_days_old: int = 3
+
+
+class WeWorkRemotely(Model):
+    enabled: bool = True
+    categories: list[str] = ["remote-devops-sysadmin-jobs"]
+
+
+class Himalayas(Model):
+    enabled: bool = True
+
+
+class RemoteOK(Model):
+    enabled: bool = True
+
+
 class Sources(Model):
     jobspy_sites: list[str] = ["indeed"]
     results_per_search: int = 30
@@ -118,6 +148,11 @@ class Sources(Model):
     neogov: Neogov = Neogov()
     edjoin: Edjoin = Edjoin()
     higheredjobs: HigherEdJobs = HigherEdJobs()
+    ats_boards: AtsBoards = AtsBoards()
+    adzuna: Adzuna = Adzuna()
+    weworkremotely: WeWorkRemotely = WeWorkRemotely()
+    himalayas: Himalayas = Himalayas()
+    remoteok: RemoteOK = RemoteOK()
     overrides: dict[str, SourceSearch] = {}
 
     @field_validator("overrides")

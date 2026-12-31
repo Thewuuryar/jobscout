@@ -150,7 +150,7 @@ One step is one commit. Run the test command before each commit.
   Risk: the migration runs on the live database at the first connect after deploy. It only adds a column and fills it once, so it is safe, but it can't be undone without a backup.
   Escalate if: any other table or code reads `jobs` with `SELECT *` into a fixed-size tuple (a new column would break it).
 
-- [ ] 3. Add the settings for the five new sources
+- [x] 3. Add the settings for the five new sources
   Files:
     - Modify: `jobscout/_shared/settings.py` (`ENV_VARS`, `SOURCE_NAMES`, the new models, `Sources`)
     - Modify: `jobscout/_shared/defaults/settings.yaml` (the `sources:` block, before `overrides`)

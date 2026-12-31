@@ -68,6 +68,14 @@ def test_for_source_override():
     assert s.titles == shared_titles
 
 
+def test_new_source_settings():
+    s = settings.Settings(
+        sources={"overrides": {"remoteok": {"titles": {"X": []}}}}
+    )
+    assert s.for_source("remoteok").titles == {"X": []}
+    assert settings.Settings().sources.ats_boards.greenhouse == {}
+
+
 def test_unknown_override_named(tmp_path):
     conn = conn_for(tmp_path)
     settings.load_settings(conn)

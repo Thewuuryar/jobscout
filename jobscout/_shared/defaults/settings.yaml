@@ -75,6 +75,25 @@ sources:
   higheredjobs:
     enabled: true
     categories: [173, 163, 162]
+  # slug: Company name. The slug is in the careers URL: boards.greenhouse.io/<slug>, jobs.ashbyhq.com/<slug>, jobs.lever.co/<slug>, jobs.smartrecruiters.com/<CompanyId> (case-sensitive).
+  ats_boards:
+    enabled: true
+    greenhouse: {}
+    ashby: {}
+    lever: {}
+    smartrecruiters: {}
+  adzuna:
+    # needs ADZUNA_APP_ID and ADZUNA_APP_KEY (free at developer.adzuna.com)
+    enabled: true
+    results_per_page: 50
+    max_days_old: 3
+  weworkremotely:
+    enabled: true
+    categories: [remote-devops-sysadmin-jobs]
+  himalayas:
+    enabled: true
+  remoteok:
+    enabled: true
   # Per-site search override; only titles and places can be replaced. Example:
   #   usajobs: {places: [{name: "Los Angeles, CA", radius_miles: 40}]}
   overrides: {}
