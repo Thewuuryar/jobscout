@@ -1,0 +1,34 @@
+{
+  "apiVersion": "1",
+  "jobs": [
+    {
+      "id": "ash-1",
+      "title": "Senior Systems Engineer",
+      "location": "Los Angeles, CA",
+      "isRemote": false,
+      "workplaceType": "Hybrid",
+      "publishedAt": "2026-12-29T10:00:00.000+00:00",
+      "jobUrl": "https://jobs.ashbyhq.com/acme/ash-1",
+      "applyUrl": "https://jobs.ashbyhq.com/acme/ash-1/application",
+      "descriptionPlain": "Run our Linux fleet.",
+      "isListed": true,
+      "compensation": {
+        "summaryComponents": [
+          {"compensationType": "Salary", "interval": "1 YEAR", "currencyCode": "USD", "minValue": 150000, "maxValue": 190000}
+        ]
+      }
+    },
+    {
+      "id": "ash-2",
+      "title": "Account Executive",
+      "location": "Remote",
+      "isRemote": true,
+      "workplaceType": "Remote",
+      "publishedAt": "2026-12-27T10:00:00.000+00:00",
+      "jobUrl": "https://jobs.ashbyhq.com/acme/ash-2",
+      "applyUrl": "https://jobs.ashbyhq.com/acme/ash-2/application",
+      "descriptionPlain": "Sell things.",
+      "isListed": true
+    }
+  ]
+}

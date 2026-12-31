@@ -1,0 +1,22 @@
+[
+  {
+    "id": "lev-1",
+    "text": "Senior Systems Engineer",
+    "categories": {"location": "Irvine, CA"},
+    "workplaceType": "hybrid",
+    "createdAt": 1798502400000,
+    "hostedUrl": "https://jobs.lever.co/acme/lev-1",
+    "applyUrl": "https://jobs.lever.co/acme/lev-1/apply",
+    "descriptionPlain": "Keep the servers running."
+  },
+  {
+    "id": "lev-2",
+    "text": "Account Executive",
+    "categories": {"location": "New York, NY"},
+    "workplaceType": "onsite",
+    "createdAt": 1798416000000,
+    "hostedUrl": "https://jobs.lever.co/acme/lev-2",
+    "applyUrl": "https://jobs.lever.co/acme/lev-2/apply",
+    "descriptionPlain": "Sell things."
+  }
+]

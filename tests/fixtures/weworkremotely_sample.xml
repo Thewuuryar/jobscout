@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+  <channel>
+    <title>We Work Remotely: Remote DevOps and Sysadmin jobs</title>
+    <link>https://weworkremotely.com/categories/remote-devops-sysadmin-jobs</link>
+    <item>
+      <title>Acme: Senior DevOps Engineer</title>
+      <region>USA Only</region>
+      <country>United States</country>
+      <state></state>
+      <pubDate>Mon, 28 Dec 2026 15:30:00 +0000</pubDate>
+      <guid>https://weworkremotely.com/remote-jobs/acme-senior-devops-engineer</guid>
+      <link>https://weworkremotely.com/remote-jobs/acme-senior-devops-engineer?utm_campaign=rss&amp;utm_source=rss</link>
+      <description>&lt;p&gt;Run our Kubernetes and Terraform platform.&lt;/p&gt;</description>
+    </item>
+    <item>
+      <title>Beta: DevOps Engineer</title>
+      <region>Europe Only</region>
+      <country>Germany</country>
+      <state></state>
+      <pubDate>Mon, 28 Dec 2026 12:00:00 +0000</pubDate>
+      <guid>https://weworkremotely.com/remote-jobs/beta-devops-engineer</guid>
+      <link>https://weworkremotely.com/remote-jobs/beta-devops-engineer?utm_campaign=rss&amp;utm_source=rss</link>
+      <description>&lt;p&gt;Keep the pipelines green.&lt;/p&gt;</description>
+    </item>
+    <item>
+      <title>Gamma: Account Executive</title>
+      <region>Anywhere in the World</region>
+      <country></country>
+      <state></state>
+      <pubDate>Tue, 29 Dec 2026 09:00:00 +0000</pubDate>
+      <guid>https://weworkremotely.com/remote-jobs/gamma-account-executive</guid>
+      <link>https://weworkremotely.com/remote-jobs/gamma-account-executive?utm_campaign=rss&amp;utm_source=rss</link>
+      <description>&lt;p&gt;Sell things.&lt;/p&gt;</description>
+    </item>
+  </channel>
+</rss>

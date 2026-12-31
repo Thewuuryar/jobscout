@@ -1,4 +1,5 @@
 import copy
+import html
 import json
 import logging
 import os
@@ -102,10 +103,41 @@ def _pay(row):
     )[1]
 
 
+def _parse_dt(value):
+    """A UTC datetime from an ISO string, or None when missing or unparseable."""
+    try:
+        dt = datetime.fromisoformat(value or "")
+    except ValueError:
+        return None
+    return dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def _posted(posted_at, first_seen, now=None):
+    """(label, hover title, sort key) for the Posted column."""
+    now = now or datetime.now(timezone.utc)
+    for value, fmt, title in (
+        (posted_at, "{}", "Posted {}"),
+        (first_seen, "~{} (first seen)",
+         "First seen {}; the source gives no posted date"),
+    ):
+        dt = _parse_dt(value)
+        if dt is None:
+            continue
+        days = max((now.date() - dt.date()).days, 0)
+        age = "today" if days == 0 else f"{days}d ago"
+        return (
+            fmt.format(age), title.format(value), dt.strftime("%Y-%m-%dT%H:%M:%S"),
+        )
+    return ("", "", "")
+
+
 def _view(row):
     pay = _pay(row)
     url = row["url"] or ""
     apply_url = row["apply_url"] or ""
+    source = row["source"] or ""
+    collector = row["collector"] or ""
+    posted_label, posted_title, posted_sort = _posted(row["posted_at"], row["first_seen"])
     return {
         "id": row["id"],
         "title": row["title"],
@@ -113,6 +145,13 @@ def _view(row):
         "location": row["location_text"],
         "remote_type": row["remote_type"],
         "pay": f"${pay:,.0f}" if pay is not None else "unknown",
+        "pay_sort": str(pay) if pay is not None else "",
+        "source": source,
+        "collector": collector,
+        "source_label": source if source == collector or not collector else f"{source} · {collector}",
+        "posted_label": posted_label,
+        "posted_title": posted_title,
+        "posted_sort": posted_sort,
         "status": row["status"],
         "url": url if url.startswith(("http://", "https://")) else "",
         "apply_url": apply_url if apply_url.startswith(("http://", "https://")) else "",
@@ -148,29 +187,48 @@ def _last_run(conn):
 
 
 @protected.get("/", response_class=HTMLResponse)
-def index(request: Request, grp: str | None = None):
+def index(request: Request, grp: str | None = None, source: str | None = None):
     conn = db.connect()
     try:
         cfg = settings.load_settings(conn)
+        collectors = [
+            (r["collector"], r["n"])
+            for r in conn.execute(
+                "SELECT collector, COUNT(*) AS n FROM jobs WHERE collector IS NOT NULL "
+                "GROUP BY collector ORDER BY collector"
+            )
+        ]
+        if source not in [name for name, _ in collectors]:
+            source = None
+        where, args = ("WHERE collector=? ", (source,)) if source else ("", ())
         counts = {
             r["grp"]: r["n"]
-            for r in conn.execute("SELECT grp, COUNT(*) AS n FROM jobs GROUP BY grp")
+            for r in conn.execute(
+                f"SELECT grp, COUNT(*) AS n FROM jobs {where}GROUP BY grp", args
+            )
         }
         if grp not in GROUPS:
             grp = "match" if counts.get("match") else "unscored"
-        rows = conn.execute("SELECT * FROM jobs WHERE grp=?", (grp,)).fetchall()
+        rows = conn.execute(
+            "SELECT * FROM jobs WHERE grp=?" + (" AND collector=?" if source else ""),
+            (grp, *args),
+        ).fetchall()
         whitelist = {c.strip().lower() for c in cfg.companies.whitelist}
         rows.sort(key=lambda r: _sort_key(r, whitelist))
         last_run = _last_run(conn)
+        sources = runner.source_status(cfg)
     finally:
         conn.close()
     return templates.TemplateResponse(
         request,
         "jobs.html",
         {
+            "sources": sources,
             "groups": GROUPS,
             "counts": counts,
             "grp": grp,
+            "source": source,
+            "collectors": collectors,
             "jobs": [_view(r) for r in rows],
             "last_run": last_run,
         },
@@ -420,8 +478,7 @@ def tailor_file(tailoring_id: int):
     return FileResponse(path, media_type="application/pdf", filename=path.name)
 
 
-@protected.post("/run", response_class=HTMLResponse)
-def run_now():
+def _start_run(args):
     global _run_thread
     conn = db.connect()
     try:
@@ -433,10 +490,39 @@ def run_now():
         if busy or (_run_thread is not None and _run_thread.is_alive()):
             return "<span>A run is already in progress.</span>"
         _run_thread = threading.Thread(
-            target=scheduler.run_child, args=(timeout,), daemon=True
+            target=scheduler.run_child, args=(timeout, args), daemon=True
         )
         _run_thread.start()
     return "<span>Run started. Reload this page in a few minutes.</span>"
+
+
+@protected.post("/run", response_class=HTMLResponse)
+def run_now():
+    return _start_run(())
+
+
+@protected.post("/run/source/{name}", response_class=HTMLResponse)
+def run_source(name: str):
+    if name not in settings.SOURCE_NAMES:
+        raise HTTPException(status_code=404, detail="no such source")
+    conn = db.connect()
+    try:
+        reason = dict(runner.source_status(settings.load_settings(conn)))[name]
+    finally:
+        conn.close()
+    if reason:
+        return f"<span>{html.escape(name)} is disabled: {html.escape(reason)}</span>"
+    return _start_run(("--source", name))
+
+
+@protected.post("/run/score", response_class=HTMLResponse)
+def run_score():
+    return _start_run(("--score", "unscored"))
+
+
+@protected.post("/run/rescore", response_class=HTMLResponse)
+def run_rescore():
+    return _start_run(("--score", "all"))
 
 
 def editor(request, title, action, text, errors=(), saved=False, env=None):

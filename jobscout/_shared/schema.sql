@@ -2,6 +2,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     id INTEGER PRIMARY KEY,
     dedup_key TEXT UNIQUE,
     source TEXT,
+    collector TEXT,
     source_id TEXT,
     url TEXT,
     apply_url TEXT,

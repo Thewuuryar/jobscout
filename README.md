@@ -26,6 +26,26 @@ Run these inside the running container.
   docker exec jobscout python -m jobscout.app.cli smoke
   ```
 
+- Collect, filter and save one source now (no scoring). The name is one of the source names listed under [Sources](#sources):
+
+  ```
+  docker exec jobscout python -m jobscout.app.cli collect --source neogov
+  ```
+
+- Score unscored jobs now:
+
+  ```
+  docker exec jobscout python -m jobscout.app.cli score
+  ```
+
+- Rescore every job except applied and rejected (one model call per job; it stops 2 minutes before `schedule.run_timeout_min`, so run it again if jobs are left):
+
+  ```
+  docker exec jobscout python -m jobscout.app.cli score --all
+  ```
+
+  The jobs page has the same actions in its Sources panel. A manual source run doesn't score; the next scheduled run or a score button does. NEOGOV still fetches each employer at most once per `min_hours`, so a second click soon after collects little.
+
 - Check the LinkedIn accounts instead of the other sources (see [LinkedIn](#linkedin)). Needs a terminal, so use `-it`:
 
   ```
@@ -130,9 +150,14 @@ Each source is searched with the shared `titles` and `places` and is checked aga
 - **NEOGOV** (`sources.neogov`): governmentjobs.com and schooljobs.com RSS feeds, one per employer in `agencies`. Each employer is fetched at most once per `min_hours` (default 20). NEOGOV's robots.txt and terms ban robots; you accept that for personal use.
 - **EdJoin** (`sources.edjoin`): California K-12 jobs from the EdJoin search, for the listed `counties`, up to `rows` per search.
 - **HigherEdJobs** (`sources.higheredjobs`): the national IT category feeds in `categories`. The feed has no description or salary, so these jobs land in Review (`no description (HigherEdJobs feed)`) without scoring.
+- **ATS boards** (`sources.ats_boards`): company job boards on Greenhouse, Ashby, Lever and SmartRecruiters. Add `slug: Company name` under `greenhouse`, `ashby`, `lever` or `smartrecruiters`; all four are empty by default. The slug is in the careers URL: `boards.greenhouse.io/<slug>`, `jobs.ashbyhq.com/<slug>`, `jobs.lever.co/<slug>` or `jobs.smartrecruiters.com/<CompanyId>` (case-sensitive).
+- **Adzuna** (`sources.adzuna`): job search API. Needs `ADZUNA_APP_ID` and `ADZUNA_APP_KEY` (free at developer.adzuna.com); without them the source is skipped. Some pay is Adzuna's estimate, which the filter ignores.
+- **We Work Remotely** (`sources.weworkremotely`): the DevOps/Sysadmin RSS feed (`categories`), jobs that are USA-only or open worldwide.
+- **Himalayas** (`sources.himalayas`): remote jobs open to the US.
+- **RemoteOK** (`sources.remoteok`): remote jobs. Each job links back to Remote OK, as its terms require.
 - **LinkedIn**: see [LinkedIn](#linkedin).
 
-Override the titles or places for one site under `sources.overrides`. The site name is one of `jobspy`, `usajobs`, `neogov`, `edjoin`, `higheredjobs` or `linkedin_main`. Only `titles` and `places` can be overridden. The override applies to that site's search and to the keep/drop filter for its jobs:
+Override the titles or places for one site under `sources.overrides`. The site name is one of `jobspy`, `usajobs`, `neogov`, `edjoin`, `higheredjobs`, `ats_boards`, `adzuna`, `weworkremotely`, `himalayas`, `remoteok` or `linkedin_main`. Only `titles` and `places` can be overridden. The override applies to that site's search and to the keep/drop filter for its jobs:
 
 ```
 sources:
@@ -141,6 +166,8 @@ sources:
 ```
 
 To add a NEOGOV employer, add its slug to `sources.neogov.agencies`. The slug is the part after `/careers/` in the employer's job-board URL (for `https://www.governmentjobs.com/careers/lacounty` it is `lacounty`).
+
+On the jobs page each job shows its site and its collector (`indeed · jobspy`; one name when they are equal). The page filters by collector, any column header sorts (click again to reverse), and Posted shows the job's age (`~… (first seen)` when the source gives no date).
 
 ## Tuning
 

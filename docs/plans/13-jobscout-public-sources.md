@@ -6,7 +6,7 @@ Goal: jobscout collects public-sector and education jobs from NEOGOV (government
 Project: /home/openchamber/workspaces/jobscout
 Branch: agent/jobscout-public-sources
 Base: origin/main after plan 12 (`12-jobscout-icm-restructure.md`) is merged
-Previous: [12. jobscout: ICM restructure into numbered stage packages](12-jobscout-icm-restructure.md) · Next: none · Index: [_index.md](_index.md)
+Previous: [12. jobscout: ICM restructure into numbered stage packages](12-jobscout-icm-restructure.md) · Next: [14. jobscout: per-source sync, score buttons, new sources, and a sortable, filterable jobs page](14-jobscout-sync-sources-jobs-page.md) · Index: [_index.md](_index.md)
 
 ## Context
 - This file starts in `/home/openchamber/.opencode/plan/`. Step 1 copies it to `docs/plans/13-jobscout-public-sources.md`. After that, edit and tick only the repo copy.
