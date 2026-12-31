@@ -441,7 +441,7 @@ One step is one commit. Run the test command before each commit.
   Risk: the module-level `_run_thread` carries over between tests. Monkeypatch `app_module._run_thread = None` in each test.
   Escalate if: `scheduler.run_child` is imported into `app.py` in a way that a monkeypatch on `scheduler` doesn't reach. Then patch the name `app.py` uses.
 
-- [ ] 13. Add the Source and Posted columns, and the collector filter
+- [x] 13. Add the Source and Posted columns, and the collector filter
   Files:
     - Modify: `jobscout/app/web/app.py` (add `_posted`; `_view`; `index`)
     - Modify: `jobscout/app/web/templates/jobs.html` (the filter form, group links, header, colspan)

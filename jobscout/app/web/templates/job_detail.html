@@ -7,6 +7,8 @@
   {{ j.company }} &ndash; {{ j.location or "" }}{% if j.remote_type %} ({{ j.remote_type }}){% endif %}<br>
   Pay: {{ j.pay }}<br>
   Group: {{ j.grp }}<br>
+  Source: {{ j.source_label }}<br>
+  Posted: <span title="{{ j.posted_title }}">{{ j.posted_label }}</span><br>
   {% if j.url %}<a href="{{ j.url }}" target="_blank" rel="noopener">Posting</a>{% endif %}
   {% if j.apply_url %} | <a href="{{ j.apply_url }}" target="_blank" rel="noopener">Apply</a>{% endif %}
 </p>

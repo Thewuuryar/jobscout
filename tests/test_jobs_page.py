@@ -1,4 +1,5 @@
 import time
+from datetime import datetime, timezone
 
 from fastapi.testclient import TestClient
 
@@ -93,3 +94,29 @@ def test_run_rescore_and_score(monkeypatch, tmp_path):
     assert "Run started" in client.post("/run/score", auth=AUTH).text
     wait_for(calls)
     assert [c[1] for c in calls] == [("--score", "all"), ("--score", "unscored")]
+
+
+def test_posted_labels():
+    now = datetime(2026, 12, 31, 12, tzinfo=timezone.utc)
+    assert app_module._posted("2026-12-28", None, now)[0] == "3d ago"
+    assert app_module._posted("2026-12-20T00:00:00.0000", None, now)[0] == "11d ago"
+    assert app_module._posted("2026-12-31T08:48:28.999Z", None, now)[0] == "today"
+    label, title, sort = app_module._posted(None, "2026-12-29T00:00:00+00:00", now)
+    assert label == "~2d ago (first seen)" and sort == "2026-12-29T00:00:00"
+    assert "First seen" in title
+    assert app_module._posted("garbage", None, now) == ("", "", "")
+
+
+def test_source_label_and_filter(monkeypatch, tmp_path):
+    conn = setup_env(monkeypatch, tmp_path)
+    add_job(conn, dedup_key="a", title="Indeed Job", source="indeed", collector="jobspy")
+    add_job(conn, dedup_key="b", title="EdJoin Job", source="edjoin", collector="edjoin")
+    client = TestClient(app)
+    text = client.get("/?grp=unscored", auth=AUTH).text
+    assert "indeed · jobspy" in text and "edjoin" in text
+    assert "Indeed Job" in text and "EdJoin Job" in text
+    text = client.get("/?grp=unscored&source=edjoin", auth=AUTH).text
+    assert "EdJoin Job" in text and "Indeed Job" not in text
+    assert "/?grp=reach&source=edjoin" in text
+    text = client.get("/?grp=unscored&source=bogus", auth=AUTH).text
+    assert "Indeed Job" in text and "EdJoin Job" in text

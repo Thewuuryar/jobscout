@@ -3,7 +3,9 @@
   <td>{{ j.company }}</td>
   <td>{{ j.location or "" }}</td>
   <td>{{ j.remote_type or "" }}</td>
-  <td>{{ j.pay }}</td>
+  <td data-v="{{ j.source_label }}">{{ j.source_label }}</td>
+  <td data-v="{{ j.posted_sort }}" title="{{ j.posted_title }}">{{ j.posted_label }}</td>
+  <td data-v="{{ j.pay_sort }}">{{ j.pay }}</td>
   <td>
     <select name="status" hx-post="/jobs/{{ j.id }}/status" hx-target="#job-{{ j.id }}" hx-swap="outerHTML">
       {% for s in j.statuses %}<option value="{{ s }}"{% if s == j.status %} selected{% endif %}>{{ s }}</option>{% endfor %}
