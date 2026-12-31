@@ -193,7 +193,7 @@ Previous: [11. jobscout: LinkedIn login race, saved block pages, and account pro
   Risk: a contract that restates code drifts. Point at functions; do not copy logic.
   Escalate if: a cited function or route name does not exist in the moved code.
 
-- [ ] 8. Add the root `AGENTS.md`, the root `CONTEXT.md` and a test for the link check
+- [x] 8. Add the root `AGENTS.md`, the root `CONTEXT.md` and a test for the link check
   Files:
     - Create: `AGENTS.md`, `CONTEXT.md`
     - Create: `tests/test_docs_links.py`
@@ -235,13 +235,15 @@ Previous: [11. jobscout: LinkedIn login race, saved block pages, and account pro
 
       def test_doc_links_resolve():
           r = subprocess.run(
-              [sys.executable, "-I", str(ROOT / "_tools" / "links.py"), str(ROOT)],
+              [sys.executable, "-I", str(ROOT / "_tools" / "links.py"), str(ROOT), "--skip", "plans"],
               capture_output=True, text=True,
           )
           assert r.returncode == 0, r.stdout + r.stderr
       ```
+      The test skips `docs/plans/`: finished plans 02, 04, 05, 06, 07 and 10 link to absolute host paths (`/home/openchamber/.opencode/plan/...`) that exist on the host but not in a container or CI, and those plans are out of scope. `--skip` only stops scanning files inside `plans/`; links into `docs/plans/` from other files (such as AGENTS.md → `_index.md`) are still checked.
   Done when:
     - The pytest container command passes, including `test_doc_links_resolve`.
+    - `python3 -I _tools/links.py .` on the host still exits 0 (full check, plans included).
     - `wc -l AGENTS.md` is at most 60.
     - A cold read works: from `AGENTS.md`, "where do I add a job source" lands on `jobscout/s01_collect/CONTEXT.md` in one link.
   Risk: none.
