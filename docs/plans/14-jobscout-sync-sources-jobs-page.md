@@ -309,7 +309,7 @@ One step is one commit. Run the test command before each commit.
   Risk: none.
   Escalate if: none.
 
-- [ ] 8. Wire every source into one status list for the runner, the smoke command and the web page
+- [x] 8. Wire every source into one status list for the runner, the smoke command and the web page
   Files:
     - Modify: `jobscout/app/runner.py` (`source_list`; add `source_status`)
     - Test: `tests/test_runner.py`

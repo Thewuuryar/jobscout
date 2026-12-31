@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from jobscout._shared import db
 from jobscout.app import runner
-from jobscout._shared.settings import Settings
+from jobscout._shared.settings import SOURCE_NAMES, Settings
 from jobscout.app.web.app import app
 
 AUTH = ("anyone", "x")
@@ -65,6 +65,32 @@ def test_run_sets_collector(tmp_path):
     }
     assert runner.run(conn, Settings(), [job])["kept"] == 1
     assert conn.execute("SELECT collector FROM jobs").fetchone()[0] == "edjoin"
+
+
+def test_source_status_reasons(monkeypatch):
+    for var in ("USAJOBS_API_KEY", "ADZUNA_APP_ID", "ADZUNA_APP_KEY",
+                "LINKEDIN_MAIN_EMAIL", "LINKEDIN_MAIN_PASSWORD"):
+        monkeypatch.delenv(var, raising=False)
+    status = runner.source_status(Settings())
+    assert [n for n, _ in status] == list(SOURCE_NAMES)
+    reasons = dict(status)
+    for name in ("jobspy", "neogov", "edjoin", "higheredjobs", "weworkremotely",
+                 "himalayas", "remoteok"):
+        assert reasons[name] == ""
+    assert reasons["usajobs"] == "USAJOBS_API_KEY is not set"
+    assert reasons["ats_boards"] == "no companies in sources.ats_boards"
+    assert reasons["adzuna"] == "ADZUNA_APP_ID or ADZUNA_APP_KEY is not set"
+    assert reasons["linkedin_main"] == "linkedin.enabled is false"
+    names = [n for n, _ in runner.source_list(Settings())]
+    assert "adzuna" not in names and "ats_boards" not in names and "linkedin_main" not in names
+
+
+def test_source_list_includes_configured_sources(monkeypatch):
+    monkeypatch.setenv("ADZUNA_APP_ID", "i")
+    monkeypatch.setenv("ADZUNA_APP_KEY", "k")
+    s = Settings(sources={"ats_boards": {"greenhouse": {"acme": "Acme"}}})
+    names = [n for n, _ in runner.source_list(s)]
+    assert "adzuna" in names and "ats_boards" in names
 
 
 def test_active_run_guard(tmp_path):

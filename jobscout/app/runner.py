@@ -49,20 +49,57 @@ def fail_running(conn, message):
     conn.commit()
 
 
-def source_list(settings):
-    """The enabled sources as (name, collect function) pairs."""
-    from jobscout.s01_collect.sources import edjoin, higheredjobs, jobspy_src, neogov, usajobs
+def _disabled_reason(name, settings):
+    """Why a source can't run, or "" when it can."""
+    src = settings.sources
+    if name == "usajobs":
+        if not src.usajobs:
+            return "sources.usajobs is false"
+        if not os.environ.get("USAJOBS_API_KEY"):
+            return "USAJOBS_API_KEY is not set"
+    elif name == "ats_boards":
+        if not src.ats_boards.enabled:
+            return "sources.ats_boards.enabled is false"
+        boards = src.ats_boards
+        if not (boards.greenhouse or boards.ashby or boards.lever or boards.smartrecruiters):
+            return "no companies in sources.ats_boards"
+    elif name == "adzuna":
+        if not src.adzuna.enabled:
+            return "sources.adzuna.enabled is false"
+        if not (os.environ.get("ADZUNA_APP_ID") and os.environ.get("ADZUNA_APP_KEY")):
+            return "ADZUNA_APP_ID or ADZUNA_APP_KEY is not set"
+    elif name == "linkedin_main":
+        if not settings.linkedin.enabled:
+            return "linkedin.enabled is false"
+        if not (os.environ.get("LINKEDIN_MAIN_EMAIL") and os.environ.get("LINKEDIN_MAIN_PASSWORD")):
+            return "LINKEDIN_MAIN_EMAIL or LINKEDIN_MAIN_PASSWORD is not set"
+    elif name != "jobspy" and not getattr(src, name).enabled:
+        return f"sources.{name}.enabled is false"
+    return ""
 
-    sources = [("jobspy", jobspy_src.collect)]
-    if settings.sources.usajobs and os.environ.get("USAJOBS_API_KEY"):
-        sources.append(("usajobs", usajobs.collect))
-    if settings.sources.neogov.enabled:
-        sources.append(("neogov", neogov.collect))
-    if settings.sources.edjoin.enabled:
-        sources.append(("edjoin", edjoin.collect))
-    if settings.sources.higheredjobs.enabled:
-        sources.append(("higheredjobs", higheredjobs.collect))
-    return sources
+
+def source_status(settings):
+    """(name, reason) for every source; reason is "" when it can run."""
+    return [(name, _disabled_reason(name, settings)) for name in settings_mod.SOURCE_NAMES]
+
+
+def source_list(settings):
+    """The runnable sources as (name, collect function) pairs (linkedin_main has its own path)."""
+    from jobscout.s01_collect.sources import (
+        adzuna, ats_boards, edjoin, higheredjobs, himalayas, jobspy_src, neogov, remoteok,
+        usajobs, weworkremotely,
+    )
+
+    modules = {
+        "jobspy": jobspy_src, "usajobs": usajobs, "neogov": neogov, "edjoin": edjoin,
+        "higheredjobs": higheredjobs, "ats_boards": ats_boards, "adzuna": adzuna,
+        "weworkremotely": weworkremotely, "himalayas": himalayas, "remoteok": remoteok,
+    }
+    return [
+        (name, modules[name].collect)
+        for name, reason in source_status(settings)
+        if reason == "" and name != "linkedin_main"
+    ]
 
 
 def collect(settings, errors):
