@@ -9,7 +9,7 @@ import pytest
 from jobscout._shared import db
 from jobscout._shared.settings import Place, Settings
 from jobscout.s01_collect.sources import (
-    adzuna, ats_boards, edjoin, higheredjobs, jobspy_src, neogov, remoteok, usajobs, weworkremotely,
+    adzuna, ats_boards, edjoin, higheredjobs, himalayas, jobspy_src, neogov, remoteok, usajobs, weworkremotely,
 )
 
 FIX = Path(__file__).with_name("fixtures")
@@ -390,3 +390,35 @@ def test_remoteok_collect(monkeypatch):
     sample = _load("remoteok_sample.json")
     monkeypatch.setattr(remoteok._http, "get", lambda url, **kw: types.SimpleNamespace(json=lambda: sample))
     assert [j["source_id"] for j in remoteok.collect(Settings())] == ["1130001"]
+
+
+def test_himalayas_map_items():
+    jobs = himalayas.map_items(_load("himalayas_sample.json"), Settings())
+    assert len(jobs) == 1
+    job = jobs[0]
+    assert job["source"] == "himalayas" and job["title"] == "Platform Engineer"
+    assert job["source_id"] == job["url"] == "https://himalayas.app/companies/globex/jobs/platform-engineer"
+    assert job["apply_url"].endswith("/apply") and job["company"] == "Globex"
+    assert job["location_text"] == "Remote (United States)" and job["remote_type"] == "remote"
+    assert (job["salary_min"], job["salary_max"], job["salary_interval"]) == (200000, 300000, "yearly")
+    assert job["salary_source"] == "direct_data"
+    assert job["posted_at"] == "2026-12-31T06:53:20+00:00"
+    assert job["description"] == "Build our Kubernetes platform."
+
+
+def test_himalayas_collect_dedupes_and_survives_errors(monkeypatch):
+    sample = _load("himalayas_sample.json")
+    calls = []
+
+    def fake_get(url, **kw):
+        calls.append(kw["params"])
+        if len(calls) == 1:
+            raise RuntimeError("boom")
+        assert url == himalayas.API and kw["params"]["country"] == "US"
+        return types.SimpleNamespace(json=lambda: sample)
+
+    monkeypatch.setattr(himalayas._http, "get", fake_get)
+    s = Settings()
+    jobs = himalayas.collect(s)
+    assert len(calls) == sum(1 + len(v) for v in s.titles.values())
+    assert [j["company"] for j in jobs] == ["Globex"]

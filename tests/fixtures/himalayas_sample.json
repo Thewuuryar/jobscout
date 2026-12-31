@@ -1,0 +1,47 @@
+{
+  "updatedAt": 1798700000,
+  "offset": 0,
+  "limit": 20,
+  "totalCount": 3,
+  "jobs": [
+    {
+      "title": "Platform Engineer",
+      "companyName": "Globex",
+      "locationRestrictions": ["United States"],
+      "minSalary": 200000,
+      "maxSalary": 300000,
+      "salaryPeriod": "annual",
+      "currency": "USD",
+      "pubDate": 1798700000,
+      "applicationLink": "https://himalayas.app/companies/globex/jobs/platform-engineer/apply",
+      "guid": "https://himalayas.app/companies/globex/jobs/platform-engineer",
+      "description": "<p>Build our Kubernetes platform.</p>"
+    },
+    {
+      "title": "DevOps Engineer",
+      "companyName": "Hooli",
+      "locationRestrictions": ["Canada"],
+      "minSalary": null,
+      "maxSalary": null,
+      "salaryPeriod": null,
+      "currency": null,
+      "pubDate": 1798600000,
+      "applicationLink": "https://himalayas.app/companies/hooli/jobs/devops-engineer/apply",
+      "guid": "https://himalayas.app/companies/hooli/jobs/devops-engineer",
+      "description": "<p>Run CI.</p>"
+    },
+    {
+      "title": "Water Resources Engineer",
+      "companyName": "Aqua Co",
+      "locationRestrictions": [],
+      "minSalary": null,
+      "maxSalary": null,
+      "salaryPeriod": null,
+      "currency": null,
+      "pubDate": 1798500000,
+      "applicationLink": "https://himalayas.app/companies/aqua/jobs/water-resources-engineer/apply",
+      "guid": "https://himalayas.app/companies/aqua/jobs/water-resources-engineer",
+      "description": "<p>Model watersheds.</p>"
+    }
+  ]
+}

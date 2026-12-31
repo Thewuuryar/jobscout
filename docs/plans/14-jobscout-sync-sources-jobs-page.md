@@ -287,7 +287,7 @@ One step is one commit. Run the test command before each commit.
   Risk: WWR's HTML pages return Cloudflare 403 to this sandbox. The RSS feed worked, but it may get blocked later; the source then logs an error and returns nothing.
   Escalate if: none.
 
-- [ ] 7. Add the Himalayas source
+- [x] 7. Add the Himalayas source
   Files:
     - Create: `jobscout/s01_collect/sources/himalayas.py`
     - Create: `tests/fixtures/himalayas_sample.json`
