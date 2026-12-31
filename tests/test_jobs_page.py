@@ -120,3 +120,14 @@ def test_source_label_and_filter(monkeypatch, tmp_path):
     assert "/?grp=reach&source=edjoin" in text
     text = client.get("/?grp=unscored&source=bogus", auth=AUTH).text
     assert "Indeed Job" in text and "EdJoin Job" in text
+
+
+def test_jobs_table_is_sortable(monkeypatch, tmp_path):
+    conn = setup_env(monkeypatch, tmp_path)
+    add_job(conn)
+    resp = TestClient(app).get("/?grp=unscored", auth=AUTH)
+    text = resp.text
+    assert "content-security-policy" not in resp.headers
+    assert '<table id="jobs"' in text
+    assert 'data-sort="num"' in text and "<th data-sort=\"num\" data-first=\"desc\"" in text
+    assert 'data-v="208000.0"' in text

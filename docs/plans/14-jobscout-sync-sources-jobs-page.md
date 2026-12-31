@@ -488,7 +488,7 @@ One step is one commit. Run the test command before each commit.
   Risk: `fromisoformat` on Python 3.12 with the 4-digit USAJOBS fraction. The test above catches it.
   Escalate if: the USAJOBS format fails to parse on 3.12. Report it; don't change the stored data.
 
-- [ ] 14. Add client-side column sorting to the jobs table
+- [x] 14. Add client-side column sorting to the jobs table
   Files:
     - Modify: `jobscout/app/web/templates/jobs.html` (the header attributes and an inline `<script>` at the end of the content block)
     - Modify: `jobscout/app/web/templates/_job_row.html` (no change if step 13 already added `data-v`; otherwise add it)

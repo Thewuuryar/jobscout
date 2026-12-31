@@ -56,9 +56,19 @@
     {% if not loop.last %} | {% endif %}
   {% endfor %}
 </p>
-<table>
+<table id="jobs">
   <thead>
-    <tr><th>Title</th><th>Company</th><th>Location</th><th>Remote</th><th>Source</th><th>Posted</th><th>Pay</th><th>Status</th><th></th></tr>
+    <tr>
+      <th data-sort="text" style="cursor:pointer">Title</th>
+      <th data-sort="text" style="cursor:pointer">Company</th>
+      <th data-sort="text" style="cursor:pointer">Location</th>
+      <th data-sort="text" style="cursor:pointer">Remote</th>
+      <th data-sort="text" style="cursor:pointer">Source</th>
+      <th data-sort="text" data-first="desc" style="cursor:pointer">Posted</th>
+      <th data-sort="num" data-first="desc" style="cursor:pointer">Pay</th>
+      <th data-sort="text" style="cursor:pointer">Status</th>
+      <th></th>
+    </tr>
   </thead>
   <tbody>
     {% for j in jobs %}{% include "_job_row.html" %}{% else %}
@@ -66,4 +76,46 @@
     {% endfor %}
   </tbody>
 </table>
+<script>
+(function () {
+  var tbody = document.querySelector("#jobs tbody");
+  var heads = document.querySelectorAll("#jobs th[data-sort]");
+  var active = null, dir = 1;
+  function value(row, col, num) {
+    var td = row.cells[col], v = td.dataset.v;
+    if (v === undefined) {
+      var sel = td.querySelector("select");
+      v = sel ? sel.value : td.textContent.trim();
+    }
+    if (num) { v = parseFloat(v); return isNaN(v) ? null : v; }
+    v = v.toLowerCase();
+    return v === "" ? null : v;
+  }
+  heads.forEach(function (th) {
+    th.addEventListener("click", function () {
+      var col = th.cellIndex, num = th.dataset.sort === "num";
+      if (active === th) dir = -dir;
+      else dir = th.dataset.first === "desc" ? -1 : 1;
+      active = th;
+      var rows = Array.prototype.filter.call(tbody.rows, function (r) { return r.id.indexOf("job-") === 0; });
+      var items = rows.map(function (r, i) { return {row: r, i: i, v: value(r, col, num)}; });
+      items.sort(function (a, b) {
+        if (a.v === null || b.v === null) {
+          if (a.v === b.v) return a.i - b.i;
+          return a.v === null ? 1 : -1;
+        }
+        return (a.v < b.v ? -dir : a.v > b.v ? dir : 0) || a.i - b.i;
+      });
+      items.forEach(function (it) { tbody.appendChild(it.row); });
+      heads.forEach(function (h) {
+        h.removeAttribute("aria-sort");
+        var old = h.querySelector(".sort-ind");
+        if (old) old.remove();
+      });
+      th.setAttribute("aria-sort", dir === 1 ? "ascending" : "descending");
+      th.insertAdjacentHTML("beforeend", '<span class="sort-ind">' + (dir === 1 ? " ▲" : " ▼") + "</span>");
+    });
+  });
+})();
+</script>
 {% endblock %}
