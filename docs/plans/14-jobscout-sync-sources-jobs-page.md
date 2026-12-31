@@ -517,7 +517,7 @@ One step is one commit. Run the test command before each commit.
   Risk: JavaScript has no automated test here. Keep it small and readable.
   Escalate if: the page has a Content-Security-Policy that blocks inline scripts. None was found, but check the response headers.
 
-- [ ] 15. Update the README and the CONTEXT files
+- [x] 15. Update the README and the CONTEXT files
   Files:
     - Modify: `README.md` (`## Commands`, `## Sources`)
     - Modify: `jobscout/s01_collect/CONTEXT.md` (the sources list at line 13)

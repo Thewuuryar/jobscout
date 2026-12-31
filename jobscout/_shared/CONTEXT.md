@@ -18,6 +18,13 @@ Settings blocks for the public sources:
 - `sources.neogov`: enabled, agencies (slugs), min_hours (at most one fetch per employer per this many hours), skip_promotional.
 - `sources.edjoin`: enabled, counties, rows.
 - `sources.higheredjobs`: enabled, categories (numeric category ids).
+- `sources.ats_boards`: enabled, and `greenhouse`, `ashby`, `lever`, `smartrecruiters` (each `slug: Company name`, empty by default).
+- `sources.adzuna`: enabled, results_per_page, max_days_old.
+- `sources.weworkremotely`: enabled, categories (feed names).
+- `sources.himalayas`: enabled.
+- `sources.remoteok`: enabled.
+
+Jobs: `jobs.collector` holds the collector name (the `runner.source_list` names) and `jobs.source` holds the site (for example `indeed`). `db._migrate` adds missing columns to older databases.
 
 Called by: every stage. Settings and profile YAML live in the kv table, not in the files.
 

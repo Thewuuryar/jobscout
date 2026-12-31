@@ -11,6 +11,11 @@ Reference (every run):
 Also:
 - `sources/jobspy_src.py`, `sources/usajobs.py`: collect(settings) per source
 - `sources/neogov.py`, `sources/edjoin.py`, `sources/higheredjobs.py`: collect(settings) for the public sources (NEOGOV RSS per employer, EdJoin JSON, HigherEdJobs RSS)
+- `sources/ats_boards.py`: Greenhouse, Ashby, Lever and SmartRecruiters company boards (slugs in `sources.ats_boards`)
+- `sources/adzuna.py`: Adzuna search API (needs `ADZUNA_APP_ID`/`ADZUNA_APP_KEY`)
+- `sources/weworkremotely.py`: We Work Remotely RSS, USA-only or worldwide
+- `sources/himalayas.py`: Himalayas search API, remote jobs open to the US
+- `sources/remoteok.py`: RemoteOK API (links back to Remote OK)
 - `sources/_http.py`: get(), the one HTTP GET they use (honest User-Agent, 60 s timeout)
 - `sources/linkedin.py`: collect_main(conn, settings, info), the LinkedIn main account
 - `normalize.py`: dedup_key, parse_location, parse_salary_text, remote_type, annual_pay
@@ -30,7 +35,7 @@ Do NOT load: `../s02_score/`, `../s03_tailor/`, `../s04_notify/`, `../app/web/te
 
 - Job dicts with the 16 keys of JOB_COLUMNS (`../app/runner.py`).
 - jobs rows with grp `unscored` or `review`, plus the run summary counts.
-- The runner also sets `_collector` (the source name) on each job, and a source may set `_review_reason`. Neither is a column; `run()` uses `_collector` to pick `settings.for_source(name)` and `_review_reason` to send the job to Review.
+- The runner also sets `_collector` (the source name) on each job, and a source may set `_review_reason`. Neither is a column itself; `run()` uses `_collector` to pick `settings.for_source(name)` and to fill `jobs.collector`, and `_review_reason` to send the job to Review.
 
 ## Adding a source
 
@@ -39,6 +44,7 @@ Do NOT load: `../s02_score/`, `../s03_tailor/`, `../s04_notify/`, `../app/web/te
 - Fetch through `_http.get`, not `httpx` directly.
 - Pre-filter with `filters.title_close` so the source does not return titles the filter would drop.
 - Register it in `source_list()` in `../app/runner.py` only; the CLI reuses that list.
+- Also add it to `source_status()` there with its disabled reason (the web Sources panel and the `--source` mode read it).
 - Add the collector name to `SOURCE_NAMES` in `../_shared/settings.py` so `sources.overrides` accepts it.
 - When the source has no description, set `_review_reason` on the job (the job lands in Review without scoring).
 - Add a fixture under `tests/fixtures/` and a test in `tests/test_sources.py`. Tests never touch the network.

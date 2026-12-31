@@ -9,10 +9,10 @@ Reference (every run):
 - `../_shared/schema.sql`: the runs and jobs tables
 
 Also:
-- `runner.py`: main, collect, collect_linkedin, run, score_unscored, JOB_COLUMNS
-- `scheduler.py`: start, reschedule, run_child
-- `cli.py`: smoke, label, eval, import-applied, seed-skills, import-profile
-- `web/app.py`: the FastAPI routes and lifespan
+- `runner.py`: main, collect, collect_linkedin, run, score_unscored, source_status, score_all_unscored, rescore, JOB_COLUMNS. Modes: no flag (full), `--source NAME`, `--score unscored|all`
+- `scheduler.py`: start, reschedule, run_child (takes extra runner arguments)
+- `cli.py`: smoke, collect, score, label, eval, import-applied, seed-skills, import-profile
+- `web/app.py`: the FastAPI routes and lifespan, including `POST /run/source/{name}`, `/run/score` and `/run/rescore`
 - `../s01_collect/`, `../s02_score/`, `../s03_tailor/`, `../s04_notify/`: the stages it calls
 
 Called by: the Docker CMD (uvicorn on `web/app.py`). scheduler.py cron runs `python -m jobscout.app.runner` as a child process. The cli.py commands are run by hand.
@@ -25,6 +25,7 @@ Do NOT load: `web/templates/`, unless you are editing a web page.
 2. It runs LinkedIn lookups, collects, then run() dedupes, filters and inserts.
 3. score_unscored() scores new jobs. Errors are collected, not raised.
 4. main() writes summary_json, sets the run status, then calls telegram.send_run_summary.
+5. Manual modes skip the stages they don't need: a source run doesn't score, and a score run doesn't collect.
 
 ## Outputs
 
