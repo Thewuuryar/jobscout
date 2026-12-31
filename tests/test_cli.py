@@ -2,7 +2,7 @@ import logging
 
 from jobscout._shared import db
 from jobscout import cli
-from jobscout.sources import jobspy_src, usajobs
+from jobscout.s01_collect.sources import jobspy_src, usajobs
 
 
 def test_import_applied_counts_new_and_ignores_dups_and_blanks(tmp_path, capsys):
@@ -35,7 +35,7 @@ def test_smoke_prints_counts_and_errors_and_writes_nothing(monkeypatch, capsys):
         seen["titles"] = settings.titles
         seen["places"] = settings.places
         seen["n"] = settings.sources.results_per_search
-        logging.getLogger("jobscout.sources.jobspy_src").error("search failed: boom")
+        logging.getLogger("jobscout.s01_collect.sources.jobspy_src").error("search failed: boom")
         return [{"title": "a"}, {"title": "b"}]
 
     def fake_usajobs(settings):

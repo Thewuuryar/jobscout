@@ -1,4 +1,4 @@
-from jobscout.normalize import (
+from jobscout.s01_collect.normalize import (
     annual_pay,
     dedup_key,
     parse_location,

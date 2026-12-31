@@ -20,7 +20,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from jobscout._shared import db
-from jobscout import normalize
+from jobscout.s01_collect import normalize
 
 log = logging.getLogger(__name__)
 

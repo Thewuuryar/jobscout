@@ -4,7 +4,7 @@ import os
 
 import httpx
 
-from jobscout import normalize
+from jobscout.s01_collect import normalize
 
 log = logging.getLogger(__name__)
 

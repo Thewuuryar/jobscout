@@ -5,7 +5,8 @@ import os
 import sys
 from datetime import datetime, timedelta, timezone
 
-from jobscout import decide, filters, normalize, score, telegram
+from jobscout import decide, score, telegram
+from jobscout.s01_collect import filters, normalize
 from jobscout._shared import db, settings as settings_mod
 
 log = logging.getLogger(__name__)
@@ -49,7 +50,7 @@ def fail_running(conn, message):
 
 def collect(settings, errors):
     """Collect from every source; a failing source is recorded in errors, not raised."""
-    from jobscout.sources import jobspy_src, usajobs
+    from jobscout.s01_collect.sources import jobspy_src, usajobs
 
     sources = [("jobspy", jobspy_src.collect)]
     if settings.sources.usajobs and os.environ.get("USAJOBS_API_KEY"):
@@ -66,7 +67,7 @@ def collect(settings, errors):
 
 def collect_linkedin(conn, settings, errors, info):
     """Main-account LinkedIn jobs ([] unless enabled); a failure is recorded, not raised."""
-    from jobscout.sources import linkedin
+    from jobscout.s01_collect.sources import linkedin
 
     try:
         return linkedin.collect_main(conn, settings, info)
@@ -154,7 +155,7 @@ def main():
         run_id = cur.lastrowid
         errors = []
         try:
-            from jobscout.sources import linkedin
+            from jobscout.s01_collect.sources import linkedin
 
             linkedin.run_lookups(conn, settings)
         except Exception as e:

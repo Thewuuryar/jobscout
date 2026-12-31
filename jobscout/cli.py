@@ -58,7 +58,7 @@ def _smoke_settings():
 
 
 def _sources(settings):
-    from jobscout.sources import jobspy_src, usajobs
+    from jobscout.s01_collect.sources import jobspy_src, usajobs
 
     sources = [("jobspy", jobspy_src.collect)]
     if settings.sources.usajobs and os.environ.get("USAJOBS_API_KEY"):
@@ -70,7 +70,7 @@ def _smoke_account(conn, settings, account, sleep, browser):
     """Log in one account; the main account also reads one Recommended page.
 
     Returns (status text, card count)."""
-    from jobscout.sources import linkedin
+    from jobscout.s01_collect.sources import linkedin
 
     if not all(linkedin._creds(account)):
         return "not configured", 0
@@ -107,7 +107,7 @@ def _status(state, last_error):
 
 def smoke_linkedin(sleep=None, browser=None):
     """Log in both accounts and read one Recommended page. Writes only the account state."""
-    from jobscout.sources import linkedin
+    from jobscout.s01_collect.sources import linkedin
 
     sleep = sleep or time.sleep
     browser = browser or linkedin._browser

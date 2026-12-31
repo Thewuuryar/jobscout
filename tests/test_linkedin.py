@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from jobscout import runner
 from jobscout._shared.settings import Settings
-from jobscout.sources import linkedin
+from jobscout.s01_collect.sources import linkedin
 from jobscout.web.app import app
 
 from test_runner import AUTH, setup_env

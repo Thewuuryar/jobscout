@@ -1,7 +1,8 @@
 import pytest
 
 from jobscout._shared import db
-from jobscout import filters, runner
+from jobscout import runner
+from jobscout.s01_collect import filters
 from jobscout._shared.settings import Settings
 
 

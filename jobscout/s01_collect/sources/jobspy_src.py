@@ -1,7 +1,7 @@
 """Collect postings with python-jobspy and map them to `jobs` table columns."""
 import logging
 
-from jobscout import normalize
+from jobscout.s01_collect import normalize
 
 log = logging.getLogger(__name__)
 

@@ -95,7 +95,7 @@ Previous: [11. jobscout: LinkedIn login race, saved block pages, and account pro
   Risk: this touches more than 5 files. The edits are mechanical import lines only.
   Escalate if: a test fails for a reason other than an import path, or any code outside an import line has to change.
 
-- [ ] 3. Move the collect modules to `jobscout/s01_collect/`
+- [x] 3. Move the collect modules to `jobscout/s01_collect/`
   Files:
     - Create: `jobscout/s01_collect/__init__.py` (empty)
     - Create: `jobscout/s01_collect/normalize.py`, `jobscout/s01_collect/filters.py`, `jobscout/s01_collect/sources/__init__.py`, `jobscout/s01_collect/sources/jobspy_src.py`, `jobscout/s01_collect/sources/usajobs.py`, `jobscout/s01_collect/sources/linkedin.py` (`git mv jobscout/sources jobscout/s01_collect/sources` and the two modules)
