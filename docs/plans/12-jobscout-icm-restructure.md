@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 # 12. jobscout: ICM restructure into numbered stage packages
 Goal: the `jobscout` package is split into one folder per pipeline stage (`s01_collect`, `s02_score`, `s03_tailor`, `s04_notify`), plus `_shared` and `app`, each with a `CONTEXT.md` contract; the repo gets a root `AGENTS.md`, and all tests pass with no change in behavior.
@@ -249,7 +249,7 @@ Previous: [11. jobscout: LinkedIn login race, saved block pages, and account pro
   Risk: none.
   Escalate if: `links.py` reports broken links in old `docs/plans/` files that this plan didn't touch. Report them; don't edit those plans.
 
-- [ ] 9. Close the plan and open a draft PR
+- [x] 9. Close the plan and open a draft PR
   Files:
     - Modify: `docs/plans/12-jobscout-icm-restructure.md` (frontmatter and checkboxes)
     - Modify: `docs/plans/_index.md` (regenerated)
