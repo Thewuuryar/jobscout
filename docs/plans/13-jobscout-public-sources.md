@@ -298,7 +298,7 @@ Previous: [12. jobscout: ICM restructure into numbered stage packages](12-jobsco
   Risk: Incapsula may also block the RSS from ubuntu02's IP even with the `Accept` header. The smoke in step 8 would show `blocked by Incapsula`. The user can then set `sources.higheredjobs.enabled: false`.
   Escalate if: `normalize.parse_location` does not return `("Los Angeles", "CA")` for `Los Angeles, CA`.
 
-- [ ] 7. Update the stage contracts and the README
+- [x] 7. Update the stage contracts and the README
   Files:
     - Modify: `jobscout/s01_collect/CONTEXT.md` (Inputs list, Outputs, `## Adding a source`)
     - Modify: `jobscout/_shared/CONTEXT.md` (settings section)

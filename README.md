@@ -121,6 +121,27 @@ To check the setup, run `docker exec -it jobscout python -m jobscout.app.cli smo
 
 Terms of service: you accept the risk that LinkedIn's terms do not allow automated access and may restrict an account. The tool uses only these two accounts, never solves captchas and never imports cookies from other tools.
 
+## Sources
+
+Each source is searched with the shared `titles` and `places` and is checked again by the keep/drop filter.
+
+- **JobSpy** (`sources.jobspy_sites`, `results_per_search`, `hours_old`): job boards such as Indeed.
+- **USAJOBS** (`sources.usajobs`, `usajobs_series`): federal jobs. Needs `USAJOBS_API_KEY`; without it the source is skipped.
+- **NEOGOV** (`sources.neogov`): governmentjobs.com and schooljobs.com RSS feeds, one per employer in `agencies`. Each employer is fetched at most once per `min_hours` (default 20). NEOGOV's robots.txt and terms ban robots; you accept that for personal use.
+- **EdJoin** (`sources.edjoin`): California K-12 jobs from the EdJoin search, for the listed `counties`, up to `rows` per search.
+- **HigherEdJobs** (`sources.higheredjobs`): the national IT category feeds in `categories`. The feed has no description or salary, so these jobs land in Review (`no description (HigherEdJobs feed)`) without scoring.
+- **LinkedIn**: see [LinkedIn](#linkedin).
+
+Override the titles or places for one site under `sources.overrides`. The site name is one of `jobspy`, `usajobs`, `neogov`, `edjoin`, `higheredjobs` or `linkedin_main`. Only `titles` and `places` can be overridden. The override applies to that site's search and to the keep/drop filter for its jobs:
+
+```
+sources:
+  overrides:
+    usajobs: {places: [{name: "Los Angeles, CA", radius_miles: 40}]}
+```
+
+To add a NEOGOV employer, add its slug to `sources.neogov.agencies`. The slug is the part after `/careers/` in the employer's job-board URL (for `https://www.governmentjobs.com/careers/lacounty` it is `lacounty`).
+
 ## Tuning
 
 Label about 30 jobs with `label <job_id> <match|reach|skip>`, picking a mix of good, borderline and bad ones. Then run `eval`. If it disagrees with your labels, change the cutoffs in settings (`cutoffs`: `match_min`, `reach_min`, `reach_max_years_short`, `confidence_min`) and run `eval` again. Repeat until it agrees with the labels. `eval` uses the stored scores and decisions, so it needs no network and no new model calls.
