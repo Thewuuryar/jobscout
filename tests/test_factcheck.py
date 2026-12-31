@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from jobscout._shared import db
-from jobscout import factcheck, tailor
+from jobscout.s03_tailor import factcheck, tailor
 from jobscout._shared.settings import Bullet, Profile, Role, Settings, Skill
 
 SKILLS = {

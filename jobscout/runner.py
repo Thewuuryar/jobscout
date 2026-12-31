@@ -5,7 +5,7 @@ import os
 import sys
 from datetime import datetime, timedelta, timezone
 
-from jobscout import telegram
+from jobscout.s04_notify import telegram
 from jobscout.s02_score import decide, score
 from jobscout.s01_collect import filters, normalize
 from jobscout._shared import db, settings as settings_mod

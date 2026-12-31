@@ -6,7 +6,7 @@ import yaml
 from fastapi.testclient import TestClient
 
 from jobscout._shared import llm
-from jobscout import render
+from jobscout.s03_tailor import render
 from jobscout.web.app import app
 
 from test_escalate import FakeClient

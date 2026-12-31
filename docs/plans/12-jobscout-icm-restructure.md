@@ -122,7 +122,7 @@ Previous: [11. jobscout: LinkedIn login race, saved block pages, and account pro
   Risk: none beyond the import edits.
   Escalate if: anything other than an import line must change.
 
-- [ ] 5. Move tailoring to `jobscout/s03_tailor/` and Telegram to `jobscout/s04_notify/`
+- [x] 5. Move tailoring to `jobscout/s03_tailor/` and Telegram to `jobscout/s04_notify/`
   Files:
     - Create: `jobscout/s03_tailor/__init__.py`, `jobscout/s04_notify/__init__.py` (empty)
     - Create: `jobscout/s03_tailor/tailor.py`, `jobscout/s03_tailor/factcheck.py`, `jobscout/s03_tailor/render.py`, `jobscout/s03_tailor/prompts/tailor.md`, `jobscout/s04_notify/telegram.py` (via `git mv`)

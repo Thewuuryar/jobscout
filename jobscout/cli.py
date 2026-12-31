@@ -227,7 +227,7 @@ def _model_error(e):
 
 
 def seed_skills(args):
-    from jobscout import tailor
+    from jobscout.s03_tailor import tailor
 
     conn = db.connect()
     try:
@@ -253,7 +253,7 @@ def _read_source(path):
 
 
 def import_profile(args):
-    from jobscout import tailor
+    from jobscout.s03_tailor import tailor
 
     paths = [Path(p) for p in args.paths]
     missing = [p for p in paths if not p.is_file()]

@@ -562,7 +562,7 @@ def test_runner_main_reports_linkedin_account_problem(monkeypatch, tmp_path):
 # --- mock account: apply-link lookups --------------------------------------------------------
 
 from test_runner import add_job  # noqa: E402
-from jobscout import telegram  # noqa: E402
+from jobscout.s04_notify import telegram  # noqa: E402
 
 
 def test_parse_apply_url():
