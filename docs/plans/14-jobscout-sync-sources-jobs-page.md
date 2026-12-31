@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 # 14. jobscout: per-source sync, score buttons, new sources, and a sortable, filterable jobs page
 Goal: the user can run one source (or scoring) by hand from the web page or the CLI, collect from five new sources, see every job's site and collector, filter the jobs page by collector, sort it by any column, and see how long ago each job was posted.
@@ -541,7 +541,7 @@ One step is one commit. Run the test command before each commit.
   Risk: none.
   Escalate if: none.
 
-- [ ] 16. Close the plan and open a draft PR
+- [x] 16. Close the plan and open a draft PR
   Files:
     - Modify: `docs/plans/14-jobscout-sync-sources-jobs-page.md` (front matter and checkboxes)
     - Modify: `docs/plans/_index.md` (regenerated)
