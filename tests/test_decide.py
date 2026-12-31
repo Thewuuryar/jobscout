@@ -3,8 +3,9 @@ from pathlib import Path
 
 import httpx
 
-from jobscout import db, decide, runner, score
-from jobscout.settings import Settings, Skill
+from jobscout._shared import db
+from jobscout import decide, runner, score
+from jobscout._shared.settings import Settings, Skill
 
 FIXTURE = Path(__file__).parent / "fixtures" / "systemone_response.json"
 

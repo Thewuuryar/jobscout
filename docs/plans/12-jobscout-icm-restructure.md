@@ -81,7 +81,7 @@ Previous: [11. jobscout: LinkedIn login race, saved block pages, and account pro
   Risk: none.
   Escalate if: `git log -1 origin/main` is not at or after `9cc3aec`, or `docs/plans/12-*.md` already exists.
 
-- [ ] 2. Move the shared modules to `jobscout/_shared/`
+- [x] 2. Move the shared modules to `jobscout/_shared/`
   Files:
     - Create: `jobscout/_shared/__init__.py` (empty)
     - Create: `jobscout/_shared/settings.py`, `jobscout/_shared/db.py`, `jobscout/_shared/llm.py`, `jobscout/_shared/schema.sql`, `jobscout/_shared/defaults/settings.yaml`, `jobscout/_shared/defaults/profile.yaml` (all via `git mv` from `jobscout/`)

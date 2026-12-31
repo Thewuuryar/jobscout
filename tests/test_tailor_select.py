@@ -1,7 +1,8 @@
 from types import SimpleNamespace
 
-from jobscout import cli, db, tailor
-from jobscout.settings import Bullet, Profile, Role, Settings, Skill
+from jobscout._shared import db
+from jobscout import cli, tailor
+from jobscout._shared.settings import Bullet, Profile, Role, Settings, Skill
 
 SKILLS = {
     "Linux": Skill(aliases=["RHEL"], held=True),

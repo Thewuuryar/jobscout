@@ -17,9 +17,10 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.templating import Jinja2Templates
 
 from jobscout import (
-    db, decide, factcheck, normalize, render, runner, scheduler, score, settings, tailor,
+    decide, factcheck, normalize, render, runner, scheduler, score, tailor,
     telegram,
 )
+from jobscout._shared import db, settings
 from jobscout.sources import linkedin
 
 log = logging.getLogger(__name__)

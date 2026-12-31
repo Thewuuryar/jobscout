@@ -7,7 +7,8 @@ from typing import Literal
 import httpx
 from pydantic import BaseModel, Field, ValidationError
 
-from jobscout import llm, skills
+from jobscout._shared import llm
+from jobscout import skills
 
 log = logging.getLogger(__name__)
 

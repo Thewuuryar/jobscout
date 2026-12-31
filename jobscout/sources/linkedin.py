@@ -19,7 +19,8 @@ from html.parser import HTMLParser
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from jobscout import db, normalize
+from jobscout._shared import db
+from jobscout import normalize
 
 log = logging.getLogger(__name__)
 

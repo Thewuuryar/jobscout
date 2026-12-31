@@ -11,8 +11,9 @@ from pathlib import Path
 import openai
 import yaml
 
-from jobscout import db, score
-from jobscout.settings import DEFAULTS, Settings
+from jobscout._shared import db
+from jobscout import score
+from jobscout._shared.settings import DEFAULTS, Settings
 
 
 class _ErrorCollector(logging.Handler):

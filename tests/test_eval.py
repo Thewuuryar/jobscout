@@ -2,7 +2,8 @@ import json
 
 import pytest
 
-from jobscout import cli, db
+from jobscout._shared import db
+from jobscout import cli
 
 CODE_MATCH = {
     "blockers": [], "missing": [], "coverage": 0.9, "title_exact": True, "years_short": 0,

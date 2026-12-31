@@ -6,8 +6,9 @@ import openai
 import pdfplumber
 import pytest
 
-from jobscout import cli, db, tailor
-from jobscout.settings import Profile, save_profile
+from jobscout._shared import db
+from jobscout import cli, tailor
+from jobscout._shared.settings import Profile, save_profile
 
 
 class FakeClient:

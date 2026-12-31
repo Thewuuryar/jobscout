@@ -5,7 +5,8 @@ import logging
 import os
 import urllib.request
 
-from jobscout import db, normalize
+from jobscout._shared import db
+from jobscout import normalize
 
 log = logging.getLogger(__name__)
 

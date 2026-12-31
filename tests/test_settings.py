@@ -1,7 +1,7 @@
 import yaml
 from fastapi.testclient import TestClient
 
-from jobscout import db, settings
+from jobscout._shared import db, settings
 from jobscout.web.app import app
 
 

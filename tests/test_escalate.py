@@ -4,8 +4,9 @@ from types import SimpleNamespace
 import yaml
 from fastapi.testclient import TestClient
 
-from jobscout import llm, score, settings
-from jobscout.settings import Settings, Skill
+from jobscout._shared import llm, settings
+from jobscout import score
+from jobscout._shared.settings import Settings, Skill
 from jobscout.web.app import app
 
 from test_runner import AUTH, add_job, setup_env

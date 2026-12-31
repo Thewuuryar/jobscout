@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from jobscout import runner
-from jobscout.settings import Settings
+from jobscout._shared.settings import Settings
 from jobscout.sources import linkedin
 from jobscout.web.app import app
 

@@ -5,7 +5,8 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from jobscout import llm, render
+from jobscout._shared import llm
+from jobscout import render
 from jobscout.web.app import app
 
 from test_escalate import FakeClient

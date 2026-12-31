@@ -5,9 +5,8 @@ import os
 import sys
 from datetime import datetime, timedelta, timezone
 
-from jobscout import (
-    db, decide, filters, normalize, score, settings as settings_mod, telegram,
-)
+from jobscout import decide, filters, normalize, score, telegram
+from jobscout._shared import db, settings as settings_mod
 
 log = logging.getLogger(__name__)
 

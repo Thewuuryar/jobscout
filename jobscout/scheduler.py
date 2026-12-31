@@ -7,7 +7,8 @@ from zoneinfo import ZoneInfo
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
-from jobscout import db, runner, settings as settings_mod
+from jobscout._shared import db, settings as settings_mod
+from jobscout import runner
 
 log = logging.getLogger(__name__)
 

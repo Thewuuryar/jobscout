@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from jobscout import db
+from jobscout._shared import db
 from jobscout.web.app import app
 
 

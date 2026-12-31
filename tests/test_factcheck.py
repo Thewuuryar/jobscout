@@ -3,8 +3,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from jobscout import db, factcheck, tailor
-from jobscout.settings import Bullet, Profile, Role, Settings, Skill
+from jobscout._shared import db
+from jobscout import factcheck, tailor
+from jobscout._shared.settings import Bullet, Profile, Role, Settings, Skill
 
 SKILLS = {
     "Ansible": Skill(aliases=["Ansible Tower"], held=True),
