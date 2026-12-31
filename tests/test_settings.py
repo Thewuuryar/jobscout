@@ -56,6 +56,27 @@ def test_bad_cron_and_timezone_not_saved(tmp_path):
     assert kv(conn, "settings_yaml") == before
 
 
+def test_for_source_override():
+    s = settings.Settings(
+        sources={"overrides": {"edjoin": {"titles": {"Systems Administrator": []}}}}
+    )
+    shared_titles = settings.Settings().titles
+    e = s.for_source("edjoin")
+    assert e.titles == {"Systems Administrator": []}
+    assert e.places == s.places
+    assert s.for_source("neogov") is s
+    assert s.titles == shared_titles
+
+
+def test_unknown_override_named(tmp_path):
+    conn = conn_for(tmp_path)
+    settings.load_settings(conn)
+    before = kv(conn, "settings_yaml")
+    errors = settings.save_settings(conn, "sources:\n  overrides:\n    monster: {}\n")
+    assert any("unknown source 'monster'" in e for e in errors)
+    assert kv(conn, "settings_yaml") == before
+
+
 def test_round_trip(tmp_path):
     conn = conn_for(tmp_path)
     data = yaml.safe_load((settings.DEFAULTS / "settings.yaml").read_text())

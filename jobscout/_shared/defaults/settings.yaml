@@ -12,7 +12,11 @@ pay_floor_annual: 140000
 places:
   - name: "Los Angeles, CA"
     radius_miles: 40
-remote_states_ok: [CA]
+  - name: "Orange County, CA"
+    radius_miles: 25
+  - name: "Minneapolis, MN"
+    radius_miles: 30
+remote_states_ok: [CA, MN]
 companies:
   whitelist: []
   blacklist: []
@@ -51,6 +55,29 @@ sources:
   hours_old: 36
   usajobs: true
   usajobs_series: "2210"
+  neogov:
+    enabled: true
+    agencies:
+      [lacounty, lacity, lacoe, lawa, longbeach, longbeachusd, pasadena,
+       glendaleca, santamonica, smc, culvercity, elsegundo, montereypark,
+       whittier, westcovina, pomona, downey, elcamino, santaclarita, canyons,
+       palmdale, ventura, vcccd, riverside, rccd, sanbernardino, sbccd,
+       ontario, irvine, anaheim, fullerton, santaana, costamesa,
+       huntingtonbeach, newportbeach, orange, socccd, cccd, sdcounty,
+       sandiego, minneapolismn, hennepin, ramsey, stpaul, dakota,
+       bloomingtonmn, plymouthmn, metrocouncil, hennepintech]
+    min_hours: 20
+    skip_promotional: false
+  edjoin:
+    enabled: true
+    counties: [Los Angeles, Orange, Ventura, Riverside, San Bernardino]
+    rows: 50
+  higheredjobs:
+    enabled: true
+    categories: [173, 163, 162]
+  # Per-site search override; only titles and places can be replaced. Example:
+  #   usajobs: {places: [{name: "Los Angeles, CA", radius_miles: 40}]}
+  overrides: {}
 models:
   decisions: jev
   tailor: worker

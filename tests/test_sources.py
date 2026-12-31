@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from jobscout._shared.settings import Settings
+from jobscout._shared.settings import Place, Settings
 from jobscout.s01_collect.sources import jobspy_src, usajobs
 
 FIX = Path(__file__).with_name("fixtures")
@@ -73,7 +73,7 @@ def test_jobspy_collect_with_fake_scrape(monkeypatch):
         return pd.DataFrame(_load("jobspy_sample.json")[:1])
 
     monkeypatch.setitem(sys.modules, "jobspy", types.SimpleNamespace(scrape_jobs=fake_scrape))
-    s = Settings(titles={"Systems Engineer": ["SRE"]})
+    s = Settings(titles={"Systems Engineer": ["SRE"]}, places=[Place(name="Los Angeles, CA", radius_miles=40)])
     jobs = jobspy_src.collect(s)
     # 2 titles x (1 place + 1 remote) searches; the first one raised and was skipped
     assert len(calls) == 4 and len(jobs) == 3
@@ -99,7 +99,7 @@ def test_usajobs_collect_dedupes_and_survives_errors(monkeypatch):
         return Resp()
 
     monkeypatch.setattr(usajobs.httpx, "get", fake_get)
-    s = Settings(titles={"Systems Engineer": ["SRE"]})
+    s = Settings(titles={"Systems Engineer": ["SRE"]}, places=[Place(name="Los Angeles, CA", radius_miles=40)])
     jobs = usajobs.collect(s)
     assert len(calls) == 2
     assert [j["source_id"] for j in jobs] == ["800000001", "800000002"]

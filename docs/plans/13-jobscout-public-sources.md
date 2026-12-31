@@ -86,7 +86,7 @@ Previous: [12. jobscout: ICM restructure into numbered stage packages](12-jobsco
   Risk: none.
   Escalate if: `jobscout/app/runner.py` or `jobscout/s01_collect/CONTEXT.md` does not exist on `origin/main` (plan 12 not merged).
 
-- [ ] 2. Add the new settings: per-site overrides, source blocks, new places
+- [x] 2. Add the new settings: per-site overrides, source blocks, new places
   Files:
     - Modify: `jobscout/_shared/settings.py` (new models before `Sources`, new fields on `Sources`, `Settings.for_source`, the `places` and `remote_states_ok` defaults)
     - Modify: `jobscout/_shared/defaults/settings.yaml`
