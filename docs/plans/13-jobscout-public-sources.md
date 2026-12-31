@@ -131,7 +131,7 @@ Previous: [12. jobscout: ICM restructure into numbered stage packages](12-jobsco
   Risk: `Orange County, CA` is not a city. Indeed accepts it, but USAJOBS `LocationName` may not. Step 8's user smoke shows it.
   Escalate if: `test_defaults_validate` can't be made to pass without changing a value the user didn't ask for.
 
-- [ ] 3. Apply per-site settings in collect and filter; one source list for runner and smoke
+- [x] 3. Apply per-site settings in collect and filter; one source list for runner and smoke
   Files:
     - Modify: `jobscout/app/runner.py` (`collect`, `collect_linkedin`, `run`; new `source_list`)
     - Modify: `jobscout/app/cli.py` (`_sources`, `_smoke_settings`)

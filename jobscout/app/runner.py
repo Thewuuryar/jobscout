@@ -49,17 +49,25 @@ def fail_running(conn, message):
     conn.commit()
 
 
-def collect(settings, errors):
-    """Collect from every source; a failing source is recorded in errors, not raised."""
+def source_list(settings):
+    """The enabled sources as (name, collect function) pairs."""
     from jobscout.s01_collect.sources import jobspy_src, usajobs
 
     sources = [("jobspy", jobspy_src.collect)]
     if settings.sources.usajobs and os.environ.get("USAJOBS_API_KEY"):
         sources.append(("usajobs", usajobs.collect))
+    return sources
+
+
+def collect(settings, errors):
+    """Collect from every source; a failing source is recorded in errors, not raised."""
     jobs = []
-    for name, fn in sources:
+    for name, fn in source_list(settings):
         try:
-            jobs.extend(fn(settings))
+            found = fn(settings.for_source(name))
+            for job in found:
+                job["_collector"] = name
+            jobs.extend(found)
         except Exception as e:  # one broken source must not stop the run
             log.exception("source %s failed", name)
             errors.append(f"{name}: {e}")
@@ -71,7 +79,10 @@ def collect_linkedin(conn, settings, errors, info):
     from jobscout.s01_collect.sources import linkedin
 
     try:
-        return linkedin.collect_main(conn, settings, info)
+        jobs = linkedin.collect_main(conn, settings, info)
+        for job in jobs:
+            job["_collector"] = "linkedin_main"
+        return jobs
     except Exception as e:
         log.exception("source linkedin_main failed")
         errors.append(f"linkedin_main: {e}")
@@ -92,18 +103,19 @@ def run(conn, settings, jobs, errors=None):
             continue
         seen.add(key)
         summary["new"] += 1
-        keep, reason = filters.apply(job, settings, conn)
+        keep, reason = filters.apply(job, settings.for_source(job.get("_collector")), conn)
         if not keep:
             summary["dropped"][reason] = summary["dropped"].get(reason, 0) + 1
             continue
         unclear = job.get("remote_type") == "unclear"
+        review_reason = "location wording" if unclear else job.get("_review_reason")
         row = {c: job.get(c) for c in JOB_COLUMNS}
         row.update(
             dedup_key=key,
             first_seen=now,
             status="new",
-            grp="review" if unclear else "unscored",
-            review_reason="location wording" if unclear else None,
+            grp="review" if review_reason else "unscored",
+            review_reason=review_reason,
         )
         cols = ", ".join(row)
         marks = ", ".join("?" for _ in row)

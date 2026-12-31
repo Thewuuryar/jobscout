@@ -100,3 +100,20 @@ def test_run_dedupes_and_summarizes(conn):
     again = runner.run(conn, s, [job()])
     assert again["new"] == 0 and again["kept"] == 0
     assert conn.execute("SELECT COUNT(*) FROM jobs").fetchone()[0] == 1
+
+
+def test_run_uses_source_override(conn):
+    s = Settings(sources={"overrides": {"edjoin": {"titles": {"Pastry Chef": []}}}})
+    jobs = [
+        job(title="Pastry Chef", _collector="edjoin"),
+        job(title="Pastry Chef", url="https://x.test/2", company="B"),
+    ]
+    summary = runner.run(conn, s, jobs)
+    assert summary["kept"] == 1 and summary["dropped"] == {"title": 1}
+    assert conn.execute("SELECT company FROM jobs").fetchone()["company"] == "Acme"
+
+
+def test_review_reason_from_source(conn):
+    runner.run(conn, Settings(), [job(_review_reason="no description (HigherEdJobs feed)")])
+    row = conn.execute("SELECT grp, review_reason FROM jobs").fetchone()
+    assert (row["grp"], row["review_reason"]) == ("review", "no description (HigherEdJobs feed)")
