@@ -170,6 +170,27 @@ def test_ensure_login_form_missing_saves_page(monkeypatch, tmp_path):
     assert (tmp_path / "li" / "main-login-failed.html").exists()
 
 
+def test_ensure_login_redirect_during_fill(monkeypatch, tmp_path):
+    conn = setup_env(monkeypatch, tmp_path)
+    monkeypatch.setenv("LINKEDIN_MAIN_EMAIL", "me@example.com")
+    monkeypatch.setenv("LINKEDIN_MAIN_PASSWORD", "pw")
+    page = FakePage([
+        ("https://www.linkedin.com/uas/login", html("login_2026.html")),
+        (FEED, html("recommended.html")),
+    ])
+
+    class RedirectLocator(FakeLocator):
+        def fill(self, value):  # the browser lands on the feed while fill waits, then fill times out
+            self.page.i = 1
+            self.page._show()
+            raise TimeoutError("redirected")
+
+    page.locator = lambda selector: RedirectLocator(page, selector)
+    assert linkedin.ensure_login(page, "main", conn, sleep=lambda s: None)
+    assert linkedin.get_state(conn, "main")["state"] == "ok"
+    assert not (tmp_path / "li" / "main-login-failed.html").exists()
+
+
 def test_ensure_login_pin(monkeypatch, tmp_path):
     conn = setup_env(monkeypatch, tmp_path)
     page = FakePage([

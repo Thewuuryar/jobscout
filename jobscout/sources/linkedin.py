@@ -269,6 +269,8 @@ def ensure_login(page, account, conn, sleep=time.sleep) -> bool:
                 page.locator(PASSWORD_INPUT).filter(visible=True).first.fill(password)
                 page.get_by_role("button", name="Sign in", exact=True).filter(visible=True).first.click()
             except Exception as e:
+                if detect_block(page.content(), page.url) != "login":
+                    continue  # the page moved on (e.g. redirected to the feed) while we waited; check it again
                 path = _save_page(page, account)
                 return _fail(conn, account, f"login form not found ({type(e).__name__}); page saved to {path}")
             page.wait_for_load_state("domcontentloaded")

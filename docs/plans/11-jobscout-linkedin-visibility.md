@@ -48,7 +48,7 @@ Previous: [10. jobscout: fixes from the first smoke run](10-jobscout-smoke-fixes
   Risk: none.
   Escalate if: `git log -1 origin/main` is not at or after `09738fa`, or `docs/plans/11-*.md` already exists.
 
-- [ ] 2. Don't fail the login when the page moved on to the feed
+- [x] 2. Don't fail the login when the page moved on to the feed
   Files:
     - Modify: `jobscout/sources/linkedin.py` (`ensure_login`, the `except` at lines 271–273)
     - Modify: `tests/conftest.py` (`_temp_db` fixture)
