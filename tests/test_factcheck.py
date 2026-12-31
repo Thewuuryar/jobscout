@@ -68,6 +68,12 @@ def test_new_number_in_bullet():
     assert len(problems) == 1 and "500" in problems[0]
 
 
+def test_number_moved_from_another_bullet_is_flagged():
+    d = draft(bullets=[{"id": "b1", "text": "Patched 400 Linux servers and cut deploy time by 30%"}])
+    problems = run(d)
+    assert len(problems) == 1 and "b1" in problems[0] and "30%" in problems[0]
+
+
 def test_unknown_number_in_summary():
     problems = run(draft(summary="Linux engineer with 12 years of work."))
     assert len(problems) == 1 and "summary" in problems[0] and "12" in problems[0]
@@ -137,6 +143,10 @@ def test_rewrite_stores_row():
     assert stored["summary"] == "Linux engineer." and stored["bullets"][0]["id"] == "b1"
     assert "<table" in row["diff_html"]
     assert "Original" in row["diff_html"] and "Rewritten" in row["diff_html"]
+
+
+def test_prompt_keeps_numbers_in_their_own_bullet():
+    assert "own original text" in tailor.PROMPT.read_text()
 
 
 def test_cover_letter_dropped_when_not_wanted():
