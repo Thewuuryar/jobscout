@@ -223,7 +223,7 @@ Previous: [12. jobscout: ICM restructure into numbered stage packages](12-jobsco
   Risk: `lacounty` is about 11.5 MB per fetch. The 20-hour gate keeps this to once a day.
   Escalate if: the unchanged smoke test assertions in `tests/test_cli.py` fail because of the new source line.
 
-- [ ] 5. Add the EdJoin source
+- [x] 5. Add the EdJoin source
   Files:
     - Create: `jobscout/s01_collect/sources/edjoin.py`
     - Create: `tests/fixtures/edjoin_search.json`, `tests/fixtures/edjoin_posting.html`

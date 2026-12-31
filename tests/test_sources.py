@@ -8,7 +8,7 @@ import pytest
 
 from jobscout._shared import db
 from jobscout._shared.settings import Place, Settings
-from jobscout.s01_collect.sources import jobspy_src, neogov, usajobs
+from jobscout.s01_collect.sources import edjoin, jobspy_src, neogov, usajobs
 
 FIX = Path(__file__).with_name("fixtures")
 
@@ -167,3 +167,31 @@ def test_neogov_collect_once_per_min_hours(monkeypatch):
     s.sources.neogov.min_hours = 0
     assert len(neogov.collect(s)) == 4 and len(calls) == 4
     assert stamped() is None
+
+
+def test_edjoin_map_item():
+    job = edjoin.map_item(_load("edjoin_search.json")["data"][0])
+    assert job["source"] == "edjoin" and job["source_id"] == "2302566"
+    assert job["title"] == "Web Infrastructure Systems Administrator"
+    assert job["company"] == "Santa Ana Unified School District"
+    assert (job["city"], job["state"]) == ("Santa Ana", "CA")
+    assert (job["salary_min"], job["salary_max"], job["salary_interval"]) == (7999.0, 10617.0, "monthly")
+    assert job["salary_source"] == "direct_data"
+    assert job["posted_at"] == "2026-12-11"
+    assert job["url"] == "https://www.edjoin.org/Home/JobPosting/2302566"
+
+
+def test_edjoin_collect_filters_county_and_fetches_description(monkeypatch):
+    search = (FIX / "edjoin_search.json").read_text()
+    posting = (FIX / "edjoin_posting.html").read_text()
+
+    def fake_get(url, **kw):
+        if url == edjoin.SEARCH:
+            return types.SimpleNamespace(json=lambda: json.loads(search))
+        assert url == edjoin.POSTING.format(id=2302566)
+        return types.SimpleNamespace(text=posting)
+
+    monkeypatch.setattr(edjoin._http, "get", fake_get)
+    jobs = edjoin.collect(Settings(titles={"Systems Administrator": []}))
+    assert [j["source_id"] for j in jobs] == ["2302566"]
+    assert jobs[0]["description"] == "Maintains Linux and Windows servers."

@@ -1,0 +1,43 @@
+{
+  "search": "",
+  "totalPages": 1,
+  "totalRecords": 2,
+  "totalOpenings": 2,
+  "displayRecords": 2,
+  "data": [
+    {
+      "postingID": 2302566,
+      "positionTitle": "Web Infrastructure Systems Administrator ",
+      "districtName": "Santa Ana Unified School District",
+      "city": "Santa Ana",
+      "countyName": "Orange",
+      "stateName": "California",
+      "postingDate": "/Date(1796947200000)/",
+      "salaryInfo": "Salary Grade 48    $7,999 - $10,617",
+      "SalaryInfoSelect": "Pay Range",
+      "PayRangeFrom": "$7,999",
+      "PayRangeTo": "$10,617",
+      "PayRangeDropdown": "Monthly",
+      "SingleRate": "",
+      "SingleRateDropdown": "",
+      "FullTimePartTime": "Full Time"
+    },
+    {
+      "postingID": 1,
+      "positionTitle": "Systems Administrator",
+      "districtName": "Santa Ana Unified School District",
+      "city": "Fresno",
+      "countyName": "Fresno",
+      "stateName": "California",
+      "postingDate": "/Date(1796947200000)/",
+      "salaryInfo": "Salary Grade 48    $7,999 - $10,617",
+      "SalaryInfoSelect": "Pay Range",
+      "PayRangeFrom": "$7,999",
+      "PayRangeTo": "$10,617",
+      "PayRangeDropdown": "Monthly",
+      "SingleRate": "",
+      "SingleRateDropdown": "",
+      "FullTimePartTime": "Full Time"
+    }
+  ]
+}
