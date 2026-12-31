@@ -88,6 +88,32 @@ def test_trailing_punctuation_is_stripped():
     assert run(draft(summary="Linux work for 10. Then more.")) == []
 
 
+def test_number_word_in_bullet_is_flagged():
+    d = draft(bullets=[{"id": "b1", "text": "Patched 400 Linux servers in three sites"}])
+    problems = run(d)
+    assert len(problems) == 1 and "b1" in problems[0] and "3" in problems[0]
+
+
+def test_number_word_matches_digit_in_original():
+    role = Role(id="r", title="SE", org="Acme", start="2018", end="present",
+                bullets=[Bullet(id="b1", text="Ran 5 projects at once")])
+    prof = Profile(name="Ann", summary="Linux work.", roles=[role])
+    res = {"name": "Ann", "summary": "Linux work.",
+           "roles": [{"title": "SE", "org": "Acme", "start": "2018", "end": "present",
+                      "bullets": [{"id": "b1", "text": "Ran 5 projects at once"}]}]}
+    d = draft(summary="Linux work.", bullets=[{"id": "b1", "text": "Ran five projects at once"}])
+    assert factcheck.check(d, res, prof, settings()) == []
+
+
+def test_one_is_not_a_number():
+    d = draft(bullets=[{"id": "b1", "text": "Patched 400 Linux servers with Ansible Tower, one at a time"}])
+    assert run(d) == []
+
+
+def test_numbers_words():
+    assert factcheck.numbers("Three teams, 4 sites, Twelve hosts") == {"3", "4", "12"}
+
+
 def test_banned_term():
     problems = run(draft(summary="Linux and AAP work."))
     assert len(problems) == 1 and "AAP" in problems[0]
