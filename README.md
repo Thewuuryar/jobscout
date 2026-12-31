@@ -109,6 +109,8 @@ Caps and delays:
 
 Pauses: a captcha, a checkpoint or a second HTTP 429 pauses that account for 24 hours. Every page then shows a banner, and the `/linkedin` page has a **Resume now** button. The tool never solves a captcha. A captcha or checkpoint pause saves the page as /linkedin/<account>-blocked.html (on the server /opt/stacks/jobscout/linkedin/), with its URL on the first line, so you can check whether the block was real.
 
+A run lists every enabled LinkedIn account that is paused or failed to log in as an error (for example linkedin_main: paused (captcha shown)), so the run shows as error until the account is ok again.
+
 Login: the first run (or the smoke command) logs in with the saved email and password. If LinkedIn asks for a PIN, the account goes to `needs_pin` and the banner says so. Open `/linkedin`, type the PIN and submit it within 10 minutes. After that the login is kept in the browser profile. When the login or PIN form can't be found, the account goes to `needs_login`, and the page is saved as `/linkedin/<account>-login-failed.html` (on the server `/opt/stacks/jobscout/linkedin/`) to help fix the selectors.
 
 Top applicant needs LinkedIn Premium. When LinkedIn redirects it to a Premium page, the collection is skipped and the run summary says so.

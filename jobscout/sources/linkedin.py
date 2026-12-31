@@ -119,6 +119,19 @@ def can_act(conn, account, settings, now=None) -> bool:
     return count_today(state, now) < cap(account, settings)
 
 
+def account_problems(conn, settings) -> list[str]:
+    """One summary error per enabled account with credentials whose last attempt failed."""
+    if not settings.linkedin.enabled:
+        return []
+    out = []
+    for account in ACCOUNTS:
+        email, password = _creds(account)
+        state = get_state(conn, account)
+        if email and password and state["state"] != "ok" and state["last_error"]:
+            out.append(f"linkedin_{account}: {state['state']} ({state['last_error']})")
+    return out
+
+
 def record_action(conn, account, n=1, now=None):
     state = get_state(conn, account)
     state["count"] = count_today(state, now) + n

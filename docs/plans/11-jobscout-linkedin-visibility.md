@@ -102,7 +102,7 @@ Previous: [10. jobscout: fixes from the first smoke run](10-jobscout-smoke-fixes
   Risk: `captcha.html` at the feed URL is not detected as `captcha`. If so, use the URL `https://www.linkedin.com/checkpoint/challenge/abc` in the test and in the assert.
   Escalate if: a test writes a file outside `tmp_path`, or a smoke test in `tests/test_smoke_linkedin.py` asserts the exact content of a saved page.
 
-- [ ] 4. Report LinkedIn account problems in the run summary
+- [x] 4. Report LinkedIn account problems in the run summary
   Files:
     - Modify: `jobscout/sources/linkedin.py` (new function after `can_act`, line 119)
     - Modify: `jobscout/runner.py` (`main`, after line 167)

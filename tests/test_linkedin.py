@@ -536,6 +536,29 @@ def test_runner_main_records_linkedin_error(monkeypatch, tmp_path):
     assert summary["errors"][0].startswith("linkedin_main: ")
 
 
+def test_runner_main_reports_linkedin_account_problem(monkeypatch, tmp_path):
+    conn = setup_env(monkeypatch, tmp_path)
+    monkeypatch.setenv("LINKEDIN_MAIN_EMAIL", "x")
+    monkeypatch.setenv("LINKEDIN_MAIN_PASSWORD", "x")
+    monkeypatch.delenv("LINKEDIN_MOCK_EMAIL", raising=False)
+    monkeypatch.delenv("LINKEDIN_MOCK_PASSWORD", raising=False)
+    cfg = Settings()
+    cfg.linkedin.enabled = True
+    assert linkedin.account_problems(conn, cfg) == []
+    linkedin.pause(conn, "main", "captcha shown")
+    conn.close()
+    monkeypatch.setattr(runner.settings_mod, "load_settings", lambda conn: cfg)
+    monkeypatch.setattr(runner, "collect", lambda settings, errors: [])
+    monkeypatch.setattr(linkedin, "collect_main", lambda *a, **k: [])
+    monkeypatch.setattr(linkedin, "run_lookups", lambda *a, **k: 0)
+    assert runner.main() == 0
+    status, summary = runner.db.connect().execute(
+        "SELECT status, summary_json FROM runs"
+    ).fetchone()
+    assert status == "error"
+    assert json.loads(summary)["errors"] == ["linkedin_main: paused (captcha shown)"]
+
+
 # --- mock account: apply-link lookups --------------------------------------------------------
 
 from test_runner import add_job  # noqa: E402
