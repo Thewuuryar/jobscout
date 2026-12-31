@@ -119,6 +119,19 @@ def can_act(conn, account, settings, now=None) -> bool:
     return count_today(state, now) < cap(account, settings)
 
 
+def account_problems(conn, settings) -> list[str]:
+    """One summary error per enabled account with credentials whose last attempt failed."""
+    if not settings.linkedin.enabled:
+        return []
+    out = []
+    for account in ACCOUNTS:
+        email, password = _creds(account)
+        state = get_state(conn, account)
+        if email and password and state["state"] != "ok" and state["last_error"]:
+            out.append(f"linkedin_{account}: {state['state']} ({state['last_error']})")
+    return out
+
+
 def record_action(conn, account, n=1, now=None):
     state = get_state(conn, account)
     state["count"] = count_today(state, now) + n
@@ -235,11 +248,12 @@ def _fail(conn, account, reason):
     return False
 
 
-def _save_page(page, account):
+def _save_page(page, account, kind="login-failed"):
     """Save the page HTML next to the profiles to help fix selectors. Returns the path or None."""
     try:
-        path = profile_dir(account).parent / f"{account}-login-failed.html"
-        path.write_text(page.content())
+        path = profile_dir(account).parent / f"{account}-{kind}.html"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"<!-- url: {page.url} -->\n" + page.content())
         return path
     except Exception:
         log.exception("linkedin %s: could not save the login page", account)
@@ -258,6 +272,7 @@ def ensure_login(page, account, conn, sleep=time.sleep) -> bool:
             log.info("linkedin %s logged in", account)
             return True
         if kind == "captcha":
+            _save_page(page, account, "blocked")
             pause(conn, account, "captcha shown")
             return False
         if kind == "login":
@@ -269,12 +284,15 @@ def ensure_login(page, account, conn, sleep=time.sleep) -> bool:
                 page.locator(PASSWORD_INPUT).filter(visible=True).first.fill(password)
                 page.get_by_role("button", name="Sign in", exact=True).filter(visible=True).first.click()
             except Exception as e:
+                if detect_block(page.content(), page.url) != "login":
+                    continue  # the page moved on (e.g. redirected to the feed) while we waited; check it again
                 path = _save_page(page, account)
                 return _fail(conn, account, f"login form not found ({type(e).__name__}); page saved to {path}")
             page.wait_for_load_state("domcontentloaded")
             continue
         # checkpoint
         if not has_pin_input(page.content()):
+            _save_page(page, account, "blocked")
             pause(conn, account, "checkpoint (no PIN box)")
             return False
         state = get_state(conn, account)
@@ -467,8 +485,10 @@ def _load(page, url, conn, sleep, count=False, now=None, account="main",
         _wait(sleep, after)
     kind = detect_block(page.content(), page.url)
     if kind == "captcha":
+        _save_page(page, account, "blocked")
         pause(conn, account, "captcha shown", now=now)
     elif kind == "checkpoint":
+        _save_page(page, account, "blocked")
         pause(conn, account, "unexpected checkpoint", now=now)
     elif kind == "login":
         state = get_state(conn, account)

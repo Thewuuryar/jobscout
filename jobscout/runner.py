@@ -165,6 +165,7 @@ def main():
             info = {}
             jobs = collect(settings, errors)
             jobs.extend(collect_linkedin(conn, settings, errors, info))
+            errors.extend(linkedin.account_problems(conn, settings))
             summary = run(conn, settings, jobs, errors)
             if info.get("top_applicant"):
                 summary["top_applicant"] = info["top_applicant"]
