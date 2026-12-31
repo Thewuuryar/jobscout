@@ -16,10 +16,12 @@ JOB_ID = "run"
 _scheduler = None
 
 
-def run_child(timeout_min):
-    """Run the runner subprocess; on timeout mark the stale `running` run as error."""
+def run_child(timeout_min, args=()):
+    """Run the runner subprocess with `args`; on timeout mark the stale `running` run as error."""
     try:
-        subprocess.run([sys.executable, "-m", "jobscout.app.runner"], timeout=timeout_min * 60)
+        subprocess.run(
+            [sys.executable, "-m", "jobscout.app.runner", *args], timeout=timeout_min * 60
+        )
     except subprocess.TimeoutExpired:
         log.error("runner timed out after %s min", timeout_min)
         conn = db.connect()

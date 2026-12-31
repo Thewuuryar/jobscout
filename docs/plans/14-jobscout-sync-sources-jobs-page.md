@@ -333,7 +333,7 @@ One step is one commit. Run the test command before each commit.
   Risk: the smoke tests run every enabled source, and the new remote sources are enabled by default. Without stubs they hit the network guard and print errors, which tests may count.
   Escalate if: `cli smoke` needs a different source list from `runner.source_list`.
 
-- [ ] 9. Add runner modes: one source (`--source`), and pass arguments through `run_child`
+- [x] 9. Add runner modes: one source (`--source`), and pass arguments through `run_child`
   Files:
     - Modify: `jobscout/app/runner.py` (`collect`, `main`, `__main__` block)
     - Modify: `jobscout/app/scheduler.py` (`run_child`)

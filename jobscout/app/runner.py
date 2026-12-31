@@ -1,4 +1,5 @@
 """One collect-and-filter pass. Run as `python -m jobscout.app.runner`."""
+import argparse
 import json
 import logging
 import os
@@ -102,10 +103,14 @@ def source_list(settings):
     ]
 
 
-def collect(settings, errors):
-    """Collect from every source; a failing source is recorded in errors, not raised."""
+def collect(settings, errors, only=None):
+    """Collect from every source, or only the one named `only`.
+
+    A failing source is recorded in errors, not raised."""
     jobs = []
     for name, fn in source_list(settings):
+        if only is not None and name != only:
+            continue
         try:
             found = fn(settings.for_source(name))
             for job in found:
@@ -198,7 +203,16 @@ def score_unscored(conn, settings, limit=MAX_SCORED_PER_RUN, matched=None):
     return scored, left
 
 
-def main():
+def _parse_args(argv):
+    parser = argparse.ArgumentParser(prog="jobscout.app.runner")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--source", choices=settings_mod.SOURCE_NAMES)
+    group.add_argument("--score", choices=["unscored", "all"])
+    return parser.parse_args(argv or [])  # None means no arguments, never sys.argv
+
+
+def main(argv=None):
+    args = _parse_args(argv)
     conn = db.connect()
     try:
         settings = settings_mod.load_settings(conn)
@@ -211,35 +225,63 @@ def main():
         conn.commit()
         run_id = cur.lastrowid
         errors = []
-        try:
-            from jobscout.s01_collect.sources import linkedin
-
-            linkedin.run_lookups(conn, settings)
-        except Exception as e:
-            log.exception("linkedin lookups failed")
-            errors.append(f"linkedin_lookups: {e}")
-        try:
-            info = {}
-            jobs = collect(settings, errors)
-            jobs.extend(collect_linkedin(conn, settings, errors, info))
-            errors.extend(linkedin.account_problems(conn, settings))
-            summary = run(conn, settings, jobs, errors)
-            if info.get("top_applicant"):
-                summary["top_applicant"] = info["top_applicant"]
-            matched = []
-            try:
-                summary["scored"], summary["unscored_left"] = score_unscored(
-                    conn, settings, matched=matched
-                )
-            finally:
-                summary["new_matches"] = matched
-        except Exception as e:
-            log.exception("run failed")
-            errors.append(str(e))
+        name = args.source
+        reason = dict(source_status(settings))[name] if name else ""
+        if reason:
             summary = {
-                "collected": 0, "new": 0, "kept": 0, "dropped": {}, "errors": errors,
-                "scored": 0, "unscored_left": 0,
+                "mode": "source", "source": name, "collected": 0, "new": 0, "kept": 0,
+                "dropped": {}, "errors": [f"{name} is disabled: {reason}"],
             }
+        elif name:
+            try:
+                from jobscout.s01_collect.sources import linkedin
+
+                if name == "linkedin_main":
+                    info = {}
+                    jobs = collect_linkedin(conn, settings, errors, info)
+                    errors.extend(linkedin.account_problems(conn, settings))
+                else:
+                    jobs = collect(settings, errors, only=name)
+                summary = run(conn, settings, jobs, errors)
+                summary.update(mode="source", source=name)
+            except Exception as e:
+                log.exception("run failed")
+                errors.append(str(e))
+                summary = {
+                    "mode": "source", "source": name, "collected": 0, "new": 0, "kept": 0,
+                    "dropped": {}, "errors": errors,
+                }
+        else:
+            try:
+                from jobscout.s01_collect.sources import linkedin
+
+                linkedin.run_lookups(conn, settings)
+            except Exception as e:
+                log.exception("linkedin lookups failed")
+                errors.append(f"linkedin_lookups: {e}")
+            try:
+                info = {}
+                jobs = collect(settings, errors)
+                jobs.extend(collect_linkedin(conn, settings, errors, info))
+                errors.extend(linkedin.account_problems(conn, settings))
+                summary = run(conn, settings, jobs, errors)
+                summary["mode"] = "full"
+                if info.get("top_applicant"):
+                    summary["top_applicant"] = info["top_applicant"]
+                matched = []
+                try:
+                    summary["scored"], summary["unscored_left"] = score_unscored(
+                        conn, settings, matched=matched
+                    )
+                finally:
+                    summary["new_matches"] = matched
+            except Exception as e:
+                log.exception("run failed")
+                errors.append(str(e))
+                summary = {
+                    "mode": "full", "collected": 0, "new": 0, "kept": 0, "dropped": {},
+                    "errors": errors, "scored": 0, "unscored_left": 0,
+                }
         status = "error" if summary["errors"] else "ok"
         conn.execute(
             "UPDATE runs SET status=?, finished_at=?, summary_json=? WHERE id=?",
@@ -254,4 +296,4 @@ def main():
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))
