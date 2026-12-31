@@ -6,7 +6,7 @@ Goal: the `jobscout` package is split into one folder per pipeline stage (`s01_c
 Project: /home/openchamber/workspaces/jobscout
 Branch: agent/jobscout-icm-restructure
 Base: origin/main at or after `9cc3aec` (the plan 11 merge, PR #7)
-Previous: [11. jobscout: LinkedIn login race, saved block pages, and account problems in the run summary](11-jobscout-linkedin-visibility.md) · Next: none · Index: [_index.md](_index.md)
+Previous: [11. jobscout: LinkedIn login race, saved block pages, and account problems in the run summary](11-jobscout-linkedin-visibility.md) · Next: [13. jobscout: NEOGOV, EdJoin and HigherEdJobs sources, per-site searches, Minneapolis and Orange County](13-jobscout-public-sources.md) · Index: [_index.md](_index.md)
 
 ## Context
 - This file starts in `/home/openchamber/.opencode/plan/`. Step 1 copies it to `docs/plans/12-jobscout-icm-restructure.md`. After that, edit and tick only the repo copy.
