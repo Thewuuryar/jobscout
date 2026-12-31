@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 # 13. jobscout: NEOGOV, EdJoin and HigherEdJobs sources, per-site searches, Minneapolis and Orange County
 Goal: jobscout collects public-sector and education jobs from NEOGOV (governmentjobs.com and schooljobs.com), EdJoin and HigherEdJobs; any site can override the shared titles and places; the defaults add Minneapolis, MN and Orange County, CA.
@@ -322,7 +322,7 @@ Previous: [12. jobscout: ICM restructure into numbered stage packages](12-jobsco
   Risk: none.
   Escalate if: none.
 
-- [ ] 8. Close the plan and open a draft PR
+- [x] 8. Close the plan and open a draft PR
   Files:
     - Modify: `docs/plans/13-jobscout-public-sources.md` (frontmatter and checkboxes)
     - Modify: `docs/plans/_index.md` (regenerated)
