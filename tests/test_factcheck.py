@@ -175,6 +175,10 @@ def test_prompt_keeps_numbers_in_their_own_bullet():
     assert "own original text" in tailor.PROMPT.read_text()
 
 
+def test_prompt_forbids_new_claims_in_bullets():
+    assert "do not extend it" in tailor.PROMPT.read_text()
+
+
 def test_cover_letter_dropped_when_not_wanted():
     conn = make_conn()
     reply = json.dumps({"summary": "s", "bullets": [], "cover_letter": "unasked"})

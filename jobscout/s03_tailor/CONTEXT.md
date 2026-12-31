@@ -24,7 +24,7 @@ Do NOT load: `../s01_collect/`, `../s04_notify/`, `../app/web/templates/` (unles
 
 1. tailor.select picks and orders profile bullets for the job. It is code only.
 2. tailor.rewrite asks the model for rewritten bullets and a cover letter, then builds a diff.
-3. factcheck.check lists skills you do not hold, banned terms and numbers not in the source text.
+3. factcheck.check lists skills you do not hold, banned terms and numbers not in the source text (the words two to twelve count as numbers). New claims without a number are not checked in code; the prompt forbids them and the user reviews the diff.
 4. On approval the route runs factcheck.check again. If it is clean, render.pdf writes the PDF. Approval is a user click.
 
 ## Outputs

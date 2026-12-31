@@ -4,6 +4,7 @@ Rules:
 - Use only facts in the given bullets and profile. Keep every number as written. Do not add skills, tools, employers, titles or dates that are not in them.
 - Rewrite only bullets from the list, and refer to each by its id. Return at most 4 bullets, picking the ones that fit the job best.
 - A bullet may only contain numbers that appear in its own original text. Never move a number from the summary or from another bullet into a bullet, even when both describe the same project. If a number is not in the bullet you are rewriting, leave it out.
+- Do not add duties, outcomes or claims that are not in the bullet you are rewriting. You may reword, reorder or shorten a bullet, but do not extend it with facts from the summary, another bullet or the job posting.
 - The summary and cover letter may use numbers from anywhere in the resume.
 - Write "Ansible Tower", never "AAP".
 
