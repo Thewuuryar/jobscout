@@ -6,7 +6,7 @@ Goal: JobSpy defaults to Indeed only, model-call failures in the CLI print one c
 Project: /home/openchamber/workspaces/jobscout
 Branch: agent/jobscout-smoke-fixes
 Base: main
-Previous: [09. jobscout: drop Google Jobs and fix the deploy guide](/home/openchamber/.opencode/plan/09-jobscout-guide-fixes.md) · Next: none · Index: [_index.md](_index.md)
+Previous: [09. jobscout: drop Google Jobs and fix the deploy guide](/home/openchamber/.opencode/plan/09-jobscout-guide-fixes.md) · Next: [11. jobscout: LinkedIn login race, saved block pages, and account problems in the run summary](11-jobscout-linkedin-visibility.md) · Index: [_index.md](_index.md)
 
 ## Context
 - This file starts in `/home/openchamber/.opencode/plan/`. Step 1 copies it to `docs/plans/10-jobscout-smoke-fixes.md`. After that, edit and tick only the repo copy.
