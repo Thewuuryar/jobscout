@@ -4,11 +4,15 @@ import re
 from jobscout.s02_score import skills
 
 NUMBER_RE = re.compile(r"\d[\d,.]*%?")
+NUMBER_WORDS = {"two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "seven": "7",
+                "eight": "8", "nine": "9", "ten": "10", "eleven": "11", "twelve": "12"}
+WORD_RE = re.compile(r"(?<!\w)(" + "|".join(NUMBER_WORDS) + r")(?!\w)", re.I)
 
 
 def numbers(text) -> set[str]:
-    """Numbers in text, with trailing '.' or ',' stripped ("3." -> "3")."""
-    return {m.rstrip(".,") for m in NUMBER_RE.findall(text or "")}
+    """Numbers in text, with trailing '.' or ',' stripped ("3." -> "3"); the words two to twelve count as digits."""
+    digits = {m.rstrip(".,") for m in NUMBER_RE.findall(text or "")}
+    return digits | {NUMBER_WORDS[w.lower()] for w in WORD_RE.findall(text or "")}
 
 
 def profile_text(profile) -> str:
