@@ -1,4 +1,4 @@
-"""One collect-and-filter pass. Run as `python -m jobscout.runner`."""
+"""One collect-and-filter pass. Run as `python -m jobscout.app.runner`."""
 import json
 import logging
 import os

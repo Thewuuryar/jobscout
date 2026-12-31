@@ -1,7 +1,7 @@
 import contextlib
 
 from jobscout._shared import db
-from jobscout import cli
+from jobscout.app import cli
 from jobscout.s01_collect.sources import jobspy_src, linkedin
 
 from test_linkedin import FEED, REC, html

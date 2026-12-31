@@ -16,7 +16,7 @@ from fastapi.responses import (
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.templating import Jinja2Templates
 
-from jobscout import runner, scheduler
+from jobscout.app import runner, scheduler
 from jobscout.s03_tailor import factcheck, render, tailor
 from jobscout.s04_notify import telegram
 from jobscout.s02_score import decide, score

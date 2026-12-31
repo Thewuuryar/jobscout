@@ -1,4 +1,4 @@
-"""Manual commands: `python -m jobscout.cli smoke|import-applied <csv>|label <id> <label>|eval|seed-skills|import-profile <path>...`."""
+"""Manual commands: `python -m jobscout.app.cli smoke|import-applied <csv>|label <id> <label>|eval|seed-skills|import-profile <path>...`."""
 import argparse
 import csv
 import json
@@ -276,7 +276,7 @@ def import_profile(args):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="jobscout.cli")
+    parser = argparse.ArgumentParser(prog="jobscout.app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("smoke", help="run each enabled source once, write nothing")
     p.add_argument(

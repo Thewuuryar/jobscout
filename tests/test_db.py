@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 
 from jobscout._shared import db
-from jobscout.web.app import app
+from jobscout.app.web.app import app
 
 
 def test_schema_and_wal(tmp_path):

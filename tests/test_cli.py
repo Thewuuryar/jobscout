@@ -1,7 +1,7 @@
 import logging
 
 from jobscout._shared import db
-from jobscout import cli
+from jobscout.app import cli
 from jobscout.s01_collect.sources import jobspy_src, usajobs
 
 

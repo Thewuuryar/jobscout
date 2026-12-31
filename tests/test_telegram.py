@@ -4,7 +4,7 @@ import threading
 import pytest
 
 from jobscout._shared import db
-from jobscout import runner
+from jobscout.app import runner
 from jobscout.s04_notify import telegram
 
 

@@ -136,7 +136,7 @@ Previous: [11. jobscout: LinkedIn login race, saved block pages, and account pro
   Risk: `tailor.PROMPT` (`Path(__file__).parent / "prompts" / "tailor.md"`) breaks if `prompts/` doesn't move with it. The tailoring tests read it.
   Escalate if: a test fails on a missing prompt or template file.
 
-- [ ] 6. Move the entry points to `jobscout/app/` and update every command that names them
+- [x] 6. Move the entry points to `jobscout/app/` and update every command that names them
   Files:
     - Create: `jobscout/app/__init__.py` (empty)
     - Create: `jobscout/app/runner.py`, `jobscout/app/scheduler.py`, `jobscout/app/cli.py`, `jobscout/app/web/__init__.py`, `jobscout/app/web/app.py`, `jobscout/app/web/templates/` (all 7 templates; via `git mv`)

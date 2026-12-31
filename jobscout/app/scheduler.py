@@ -8,7 +8,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
 from jobscout._shared import db, settings as settings_mod
-from jobscout import runner
+from jobscout.app import runner
 
 log = logging.getLogger(__name__)
 
@@ -19,7 +19,7 @@ _scheduler = None
 def run_child(timeout_min):
     """Run the runner subprocess; on timeout mark the stale `running` run as error."""
     try:
-        subprocess.run([sys.executable, "-m", "jobscout.runner"], timeout=timeout_min * 60)
+        subprocess.run([sys.executable, "-m", "jobscout.app.runner"], timeout=timeout_min * 60)
     except subprocess.TimeoutExpired:
         log.error("runner timed out after %s min", timeout_min)
         conn = db.connect()

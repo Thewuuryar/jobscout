@@ -23,19 +23,19 @@ Run these inside the running container.
 - Hit each enabled source once (first title, first place, 3 results) and print a count and any errors per source. Writes nothing to the database:
 
   ```
-  docker exec jobscout python -m jobscout.cli smoke
+  docker exec jobscout python -m jobscout.app.cli smoke
   ```
 
 - Check the LinkedIn accounts instead of the other sources (see [LinkedIn](#linkedin)). Needs a terminal, so use `-it`:
 
   ```
-  docker exec -it jobscout python -m jobscout.cli smoke --linkedin
+  docker exec -it jobscout python -m jobscout.app.cli smoke --linkedin
   ```
 
 - Add already-applied URLs to the `applied` table (the CSV needs a `url` column; duplicates and blank rows are ignored) and print how many were new:
 
   ```
-  docker exec jobscout python -m jobscout.cli import-applied /path/in/container/applied.csv
+  docker exec jobscout python -m jobscout.app.cli import-applied /path/in/container/applied.csv
   ```
 
   Copy the file in first, for example `docker cp applied.csv jobscout:/tmp/applied.csv`.
@@ -43,13 +43,13 @@ Run these inside the running container.
 - Save a job and your label (`match`, `reach` or `skip`) to `/data/labeled/<id>.json` (folder set by `JOBSCOUT_LABELED`). An unknown job id is an error:
 
   ```
-  docker exec jobscout python -m jobscout.cli label 42 match
+  docker exec jobscout python -m jobscout.app.cli label 42 match
   ```
 
 - Re-run the grouping on every labeled job with the stored scores and print a confusion matrix (rows = your label, columns = result; `other` counts review and unscored) and the accuracy. Needs no network:
 
   ```
-  docker exec jobscout python -m jobscout.cli eval
+  docker exec jobscout python -m jobscout.app.cli eval
   ```
 
 ### Importing applied URLs
@@ -71,13 +71,13 @@ Your resume facts live in the profile (YAML) on the web page `/profile`. Two com
 - Turn an experience inventory or an old resume (`.pdf`, `.txt`, `.md`) into profile YAML. One model call (`models.seed`); the output is checked against the profile format and any errors are printed after it:
 
   ```
-  docker exec jobscout python -m jobscout.cli import-profile /tmp/inventory.md /tmp/resume.pdf
+  docker exec jobscout python -m jobscout.app.cli import-profile /tmp/inventory.md /tmp/resume.pdf
   ```
 
 - Ask the model for a `skills:` list in the settings format, based on your profile and the required parts of the 50 newest jobs (`--jobs` changes the number). Paste what you want to keep into the settings page:
 
   ```
-  docker exec jobscout python -m jobscout.cli seed-skills --jobs 50
+  docker exec jobscout python -m jobscout.app.cli seed-skills --jobs 50
   ```
 
 To tailor a resume, open a job and press **Tailor** (`/jobs/<id>/tailor`):
@@ -115,7 +115,7 @@ Login: the first run (or the smoke command) logs in with the saved email and pas
 
 Top applicant needs LinkedIn Premium. When LinkedIn redirects it to a Premium page, the collection is skipped and the run summary says so.
 
-To check the setup, run `docker exec -it jobscout python -m jobscout.cli smoke --linkedin`. It runs only this check, and it works before you enable LinkedIn. It logs in both accounts, reads one Recommended page with main (no job pages), then prints the card count and each account's state, for example `main: ok` or `mock: needs_pin (...)`. An account without credentials shows `not configured`. A paused account is reported and skipped. It saves no jobs and changes no settings; it only updates the account state. Exit code 0 means every configured account is `ok` and at least one card was found. Open `/linkedin` when it tells you to enter a PIN.
+To check the setup, run `docker exec -it jobscout python -m jobscout.app.cli smoke --linkedin`. It runs only this check, and it works before you enable LinkedIn. It logs in both accounts, reads one Recommended page with main (no job pages), then prints the card count and each account's state, for example `main: ok` or `mock: needs_pin (...)`. An account without credentials shows `not configured`. A paused account is reported and skipped. It saves no jobs and changes no settings; it only updates the account state. Exit code 0 means every configured account is `ok` and at least one card was found. Open `/linkedin` when it tells you to enter a PIN.
 
 `/opt/stacks/jobscout/linkedin` is not backed up. After a restore, logging in again takes about two minutes.
 

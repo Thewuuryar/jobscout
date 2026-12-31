@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
 from jobscout._shared import db
-from jobscout import cli
+from jobscout.app import cli
 from jobscout.s03_tailor import tailor
 from jobscout._shared.settings import Bullet, Profile, Role, Settings, Skill
 

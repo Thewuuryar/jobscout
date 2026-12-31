@@ -3,9 +3,9 @@ import json
 from fastapi.testclient import TestClient
 
 from jobscout._shared import db
-from jobscout import runner
+from jobscout.app import runner
 from jobscout._shared.settings import Settings
-from jobscout.web.app import app
+from jobscout.app.web.app import app
 
 AUTH = ("anyone", "x")
 
