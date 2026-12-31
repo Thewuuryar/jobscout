@@ -9,8 +9,9 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from jobscout import db, llm, skills
-from jobscout.settings import DEFAULTS, Profile, Settings, _validate
+from jobscout._shared import db, llm
+from jobscout.s02_score import skills
+from jobscout._shared.settings import DEFAULTS, Profile, Settings, _validate
 
 log = logging.getLogger(__name__)
 

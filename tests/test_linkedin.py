@@ -7,10 +7,10 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from jobscout import runner
-from jobscout.settings import Settings
-from jobscout.sources import linkedin
-from jobscout.web.app import app
+from jobscout.app import runner
+from jobscout._shared.settings import Settings
+from jobscout.s01_collect.sources import linkedin
+from jobscout.app.web.app import app
 
 from test_runner import AUTH, setup_env
 
@@ -562,7 +562,7 @@ def test_runner_main_reports_linkedin_account_problem(monkeypatch, tmp_path):
 # --- mock account: apply-link lookups --------------------------------------------------------
 
 from test_runner import add_job  # noqa: E402
-from jobscout import telegram  # noqa: E402
+from jobscout.s04_notify import telegram  # noqa: E402
 
 
 def test_parse_apply_url():

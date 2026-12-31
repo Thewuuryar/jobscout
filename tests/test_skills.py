@@ -1,5 +1,5 @@
-from jobscout import skills
-from jobscout.settings import Settings, Skill
+from jobscout.s02_score import skills
+from jobscout._shared.settings import Settings, Skill
 
 
 def test_split_sections_with_headings():

@@ -1,5 +1,5 @@
-from jobscout import score
-from jobscout.settings import Settings, Skill
+from jobscout.s02_score import score
+from jobscout._shared.settings import Settings, Skill
 
 
 def settings(**kw):

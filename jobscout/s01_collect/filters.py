@@ -1,7 +1,7 @@
 """Plain-code filters: decide whether a collected job is kept, and why not if dropped."""
 import re
 
-from jobscout import normalize
+from jobscout.s01_collect import normalize
 
 # shortcut: fixed cutoff, tune after the first week of runs
 TITLE_CLOSE_MIN = 0.5

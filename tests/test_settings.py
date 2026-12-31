@@ -1,8 +1,8 @@
 import yaml
 from fastapi.testclient import TestClient
 
-from jobscout import db, settings
-from jobscout.web.app import app
+from jobscout._shared import db, settings
+from jobscout.app.web.app import app
 
 
 def conn_for(tmp_path):

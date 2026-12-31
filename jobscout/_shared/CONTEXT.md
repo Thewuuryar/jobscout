@@ -1,0 +1,37 @@
+# _shared - settings, database and model client
+
+One job: give every stage the same settings, profile, database connection and model client.
+
+## Inputs
+
+Reference (every run):
+- `settings.py`: Settings and Profile models, load_settings, load_profile, save_settings, save_profile
+- `schema.sql`: the jobs, runs, kv, applied and tailorings tables
+
+Also:
+- `db.py`: connect()
+- `llm.py`: chat_client()
+- `defaults/settings.yaml` and `defaults/profile.yaml`: copied into the kv table on first start (_load in settings.py)
+
+Called by: every stage. Settings and profile YAML live in the kv table, not in the files.
+
+Do NOT load: any stage folder (`../s01_collect/`, `../s02_score/`, `../s03_tailor/`, `../s04_notify/`), `../app/` or `../app/web/templates/`. This folder imports nothing from them.
+
+## Process
+
+1. connect() opens the SQLite file and applies schema.sql.
+2. load_settings and load_profile read YAML from kv. If the key is missing, _load copies the default file in first.
+3. save_settings and save_profile validate the text with the pydantic model. They write only when there are no errors, and they return the error list.
+4. chat_client() returns the model client the stages use.
+
+## Outputs
+
+- Settings, Profile, connect() and chat_client().
+- The tables in `schema.sql`: jobs, runs, kv, applied, tailorings.
+
+A schema change here hits every stage. Look at the callers of the changed table or field before you edit.
+
+## Check
+
+- Run `python -m pytest tests/test_settings.py tests/test_db.py`.
+- Fix any change to `schema.sql` so an existing database still opens.

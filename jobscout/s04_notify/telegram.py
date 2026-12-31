@@ -5,7 +5,8 @@ import logging
 import os
 import urllib.request
 
-from jobscout import db, normalize
+from jobscout._shared import db
+from jobscout.s01_collect import normalize
 
 log = logging.getLogger(__name__)
 
@@ -123,7 +124,7 @@ def handle_callback(conn, cq):
         return
     if status == "shortlisted":
         try:
-            from jobscout.sources import linkedin
+            from jobscout.s01_collect.sources import linkedin
 
             linkedin.queue_lookup(conn, job_id)
         except Exception:

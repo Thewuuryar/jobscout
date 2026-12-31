@@ -6,7 +6,7 @@ Goal: a login page that redirects to the feed while jobscout waits no longer fai
 Project: /home/openchamber/workspaces/jobscout
 Branch: agent/jobscout-linkedin-visibility
 Base: main (at or after `09738fa`, the plan 10 merge)
-Previous: [10. jobscout: fixes from the first smoke run](10-jobscout-smoke-fixes.md) · Next: none · Index: [_index.md](_index.md)
+Previous: [10. jobscout: fixes from the first smoke run](10-jobscout-smoke-fixes.md) · Next: [12. jobscout: ICM restructure into numbered stage packages](12-jobscout-icm-restructure.md) · Index: [_index.md](_index.md)
 
 ## Context
 - This file starts in `/home/openchamber/.opencode/plan/`. Step 1 copies it to `docs/plans/11-jobscout-linkedin-visibility.md`. After that, edit and tick only the repo copy.

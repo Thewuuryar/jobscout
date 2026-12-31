@@ -16,11 +16,13 @@ from fastapi.responses import (
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.templating import Jinja2Templates
 
-from jobscout import (
-    db, decide, factcheck, normalize, render, runner, scheduler, score, settings, tailor,
-    telegram,
-)
-from jobscout.sources import linkedin
+from jobscout.app import runner, scheduler
+from jobscout.s03_tailor import factcheck, render, tailor
+from jobscout.s04_notify import telegram
+from jobscout.s02_score import decide, score
+from jobscout._shared import db, settings
+from jobscout.s01_collect import normalize
+from jobscout.s01_collect.sources import linkedin
 
 log = logging.getLogger(__name__)
 

@@ -1,4 +1,4 @@
-"""Manual commands: `python -m jobscout.cli smoke|import-applied <csv>|label <id> <label>|eval|seed-skills|import-profile <path>...`."""
+"""Manual commands: `python -m jobscout.app.cli smoke|import-applied <csv>|label <id> <label>|eval|seed-skills|import-profile <path>...`."""
 import argparse
 import csv
 import json
@@ -11,8 +11,9 @@ from pathlib import Path
 import openai
 import yaml
 
-from jobscout import db, score
-from jobscout.settings import DEFAULTS, Settings
+from jobscout._shared import db
+from jobscout.s02_score import score
+from jobscout._shared.settings import DEFAULTS, Settings
 
 
 class _ErrorCollector(logging.Handler):
@@ -57,7 +58,7 @@ def _smoke_settings():
 
 
 def _sources(settings):
-    from jobscout.sources import jobspy_src, usajobs
+    from jobscout.s01_collect.sources import jobspy_src, usajobs
 
     sources = [("jobspy", jobspy_src.collect)]
     if settings.sources.usajobs and os.environ.get("USAJOBS_API_KEY"):
@@ -69,7 +70,7 @@ def _smoke_account(conn, settings, account, sleep, browser):
     """Log in one account; the main account also reads one Recommended page.
 
     Returns (status text, card count)."""
-    from jobscout.sources import linkedin
+    from jobscout.s01_collect.sources import linkedin
 
     if not all(linkedin._creds(account)):
         return "not configured", 0
@@ -106,7 +107,7 @@ def _status(state, last_error):
 
 def smoke_linkedin(sleep=None, browser=None):
     """Log in both accounts and read one Recommended page. Writes only the account state."""
-    from jobscout.sources import linkedin
+    from jobscout.s01_collect.sources import linkedin
 
     sleep = sleep or time.sleep
     browser = browser or linkedin._browser
@@ -226,7 +227,7 @@ def _model_error(e):
 
 
 def seed_skills(args):
-    from jobscout import tailor
+    from jobscout.s03_tailor import tailor
 
     conn = db.connect()
     try:
@@ -252,7 +253,7 @@ def _read_source(path):
 
 
 def import_profile(args):
-    from jobscout import tailor
+    from jobscout.s03_tailor import tailor
 
     paths = [Path(p) for p in args.paths]
     missing = [p for p in paths if not p.is_file()]
@@ -275,7 +276,7 @@ def import_profile(args):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="jobscout.cli")
+    parser = argparse.ArgumentParser(prog="jobscout.app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("smoke", help="run each enabled source once, write nothing")
     p.add_argument(

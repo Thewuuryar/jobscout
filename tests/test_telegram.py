@@ -3,7 +3,9 @@ import threading
 
 import pytest
 
-from jobscout import db, runner, telegram
+from jobscout._shared import db
+from jobscout.app import runner
+from jobscout.s04_notify import telegram
 
 
 @pytest.fixture
@@ -138,8 +140,8 @@ def test_poll_forever_handles_updates_and_stops(calls, monkeypatch):
 
 
 def test_score_unscored_collects_new_matches(tmp_path, monkeypatch):
-    from jobscout import decide
-    from jobscout.settings import Settings
+    from jobscout.s02_score import decide
+    from jobscout._shared.settings import Settings
     from tests.test_decide import add_unscored, good
 
     conn = db.connect(str(tmp_path / "t.db"))

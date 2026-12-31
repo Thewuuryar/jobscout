@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from jobscout.settings import Settings
-from jobscout.sources import jobspy_src, usajobs
+from jobscout._shared.settings import Settings
+from jobscout.s01_collect.sources import jobspy_src, usajobs
 
 FIX = Path(__file__).with_name("fixtures")
 

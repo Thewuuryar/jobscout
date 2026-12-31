@@ -1,7 +1,9 @@
 import pytest
 
-from jobscout import db, filters, runner
-from jobscout.settings import Settings
+from jobscout._shared import db
+from jobscout.app import runner
+from jobscout.s01_collect import filters
+from jobscout._shared.settings import Settings
 
 
 @pytest.fixture
