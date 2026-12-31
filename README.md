@@ -107,7 +107,7 @@ Caps and delays:
 - Each account has a daily cap in the settings: `linkedin.main_pages_per_day` (collection pages) and `linkedin.mock_lookups_per_day` (apply-link lookups). Days are counted in Pacific time.
 - The tool waits a random 1.5–3 s per card, 3–5 s after a page load, 2–4 s between pages, 5–8 s between collections and 2 s between apply-link lookups. After an HTTP 429 it waits 60–120 s and tries once more.
 
-Pauses: a captcha, a checkpoint or a second HTTP 429 pauses that account for 24 hours. Every page then shows a banner, and the `/linkedin` page has a **Resume now** button. The tool never solves a captcha.
+Pauses: a captcha, a checkpoint or a second HTTP 429 pauses that account for 24 hours. Every page then shows a banner, and the `/linkedin` page has a **Resume now** button. The tool never solves a captcha. A captcha or checkpoint pause saves the page as /linkedin/<account>-blocked.html (on the server /opt/stacks/jobscout/linkedin/), with its URL on the first line, so you can check whether the block was real.
 
 Login: the first run (or the smoke command) logs in with the saved email and password. If LinkedIn asks for a PIN, the account goes to `needs_pin` and the banner says so. Open `/linkedin`, type the PIN and submit it within 10 minutes. After that the login is kept in the browser profile. When the login or PIN form can't be found, the account goes to `needs_login`, and the page is saved as `/linkedin/<account>-login-failed.html` (on the server `/opt/stacks/jobscout/linkedin/`) to help fix the selectors.
 

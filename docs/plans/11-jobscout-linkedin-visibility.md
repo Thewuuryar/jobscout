@@ -75,7 +75,7 @@ Previous: [10. jobscout: fixes from the first smoke run](10-jobscout-smoke-fixes
   Risk: a test that expected a fill error to fail on a non-login page now loops instead.
   Escalate if: any existing test fails because of the new `continue`.
 
-- [ ] 3. Save the page on every captcha or checkpoint pause
+- [x] 3. Save the page on every captcha or checkpoint pause
   Files:
     - Modify: `jobscout/sources/linkedin.py` (`_save_page` 238–246, `ensure_login` captcha branch 260–262 and checkpoint branch 277–279, `_load` 468–472)
     - Test: `tests/test_linkedin.py`

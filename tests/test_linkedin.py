@@ -191,6 +191,17 @@ def test_ensure_login_redirect_during_fill(monkeypatch, tmp_path):
     assert not (tmp_path / "li" / "main-login-failed.html").exists()
 
 
+def test_ensure_login_captcha_saves_page(monkeypatch, tmp_path):
+    conn = setup_env(monkeypatch, tmp_path)
+    monkeypatch.setenv("LINKEDIN_MAIN_EMAIL", "me@example.com")
+    monkeypatch.setenv("LINKEDIN_MAIN_PASSWORD", "pw")
+    page = FakePage([(FEED, html("captcha.html"))])
+    assert not linkedin.ensure_login(page, "main", conn, sleep=lambda s: None)
+    assert linkedin.get_state(conn, "main")["state"] == "paused"
+    saved = (tmp_path / "li" / "main-blocked.html").read_text()
+    assert saved.startswith("<!-- url: https://www.linkedin.com/feed/ -->")
+
+
 def test_ensure_login_pin(monkeypatch, tmp_path):
     conn = setup_env(monkeypatch, tmp_path)
     page = FakePage([
@@ -711,6 +722,7 @@ def test_run_lookups_captcha_pauses_and_keeps_queue(monkeypatch, tmp_path):
     st = linkedin.get_state(conn, "mock")
     assert st["state"] == "paused" and st["last_error"] == "captcha shown"
     assert page.visited == [FEED, f"{VIEW}100/"]
+    assert (tmp_path / "li" / "mock-blocked.html").exists()
 
 
 def test_run_lookups_429_retry_then_pause(monkeypatch, tmp_path):

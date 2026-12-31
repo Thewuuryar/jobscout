@@ -235,11 +235,12 @@ def _fail(conn, account, reason):
     return False
 
 
-def _save_page(page, account):
+def _save_page(page, account, kind="login-failed"):
     """Save the page HTML next to the profiles to help fix selectors. Returns the path or None."""
     try:
-        path = profile_dir(account).parent / f"{account}-login-failed.html"
-        path.write_text(page.content())
+        path = profile_dir(account).parent / f"{account}-{kind}.html"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"<!-- url: {page.url} -->\n" + page.content())
         return path
     except Exception:
         log.exception("linkedin %s: could not save the login page", account)
@@ -258,6 +259,7 @@ def ensure_login(page, account, conn, sleep=time.sleep) -> bool:
             log.info("linkedin %s logged in", account)
             return True
         if kind == "captcha":
+            _save_page(page, account, "blocked")
             pause(conn, account, "captcha shown")
             return False
         if kind == "login":
@@ -277,6 +279,7 @@ def ensure_login(page, account, conn, sleep=time.sleep) -> bool:
             continue
         # checkpoint
         if not has_pin_input(page.content()):
+            _save_page(page, account, "blocked")
             pause(conn, account, "checkpoint (no PIN box)")
             return False
         state = get_state(conn, account)
@@ -469,8 +472,10 @@ def _load(page, url, conn, sleep, count=False, now=None, account="main",
         _wait(sleep, after)
     kind = detect_block(page.content(), page.url)
     if kind == "captcha":
+        _save_page(page, account, "blocked")
         pause(conn, account, "captcha shown", now=now)
     elif kind == "checkpoint":
+        _save_page(page, account, "blocked")
         pause(conn, account, "unexpected checkpoint", now=now)
     elif kind == "login":
         state = get_state(conn, account)
