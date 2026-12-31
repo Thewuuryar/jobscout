@@ -13,6 +13,12 @@ Also:
 - `llm.py`: chat_client()
 - `defaults/settings.yaml` and `defaults/profile.yaml`: copied into the kv table on first start (_load in settings.py)
 
+Settings blocks for the public sources:
+- `sources.overrides`: per-site `titles` and/or `places` replacing the shared ones (`Settings.for_source(name)`). Names must be in `SOURCE_NAMES`.
+- `sources.neogov`: enabled, agencies (slugs), min_hours (at most one fetch per employer per this many hours), skip_promotional.
+- `sources.edjoin`: enabled, counties, rows.
+- `sources.higheredjobs`: enabled, categories (numeric category ids).
+
 Called by: every stage. Settings and profile YAML live in the kv table, not in the files.
 
 Do NOT load: any stage folder (`../s01_collect/`, `../s02_score/`, `../s03_tailor/`, `../s04_notify/`), `../app/` or `../app/web/templates/`. This folder imports nothing from them.

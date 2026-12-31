@@ -64,3 +64,18 @@ def test_active_run_guard(tmp_path):
     assert row["status"] == "error" and json.loads(row["summary_json"])["errors"] == ["boom"]
     summary = runner.run(conn, Settings(), [])
     assert summary["collected"] == 0
+
+
+def test_collect_tags_and_overrides(monkeypatch):
+    seen = []
+
+    def fake(settings):
+        seen.append(settings.titles)
+        return [{"title": "a"}]
+
+    monkeypatch.setattr(runner, "source_list", lambda settings: [("edjoin", fake)])
+    s = Settings(sources={"overrides": {"edjoin": {"titles": {"Cook": []}}}})
+    errors = []
+    jobs = runner.collect(s, errors)
+    assert seen == [{"Cook": []}] and errors == []
+    assert jobs == [{"title": "a", "_collector": "edjoin"}]

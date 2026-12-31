@@ -10,11 +10,13 @@ Reference (every run):
 
 Also:
 - `sources/jobspy_src.py`, `sources/usajobs.py`: collect(settings) per source
+- `sources/neogov.py`, `sources/edjoin.py`, `sources/higheredjobs.py`: collect(settings) for the public sources (NEOGOV RSS per employer, EdJoin JSON, HigherEdJobs RSS)
+- `sources/_http.py`: get(), the one HTTP GET they use (honest User-Agent, 60 s timeout)
 - `sources/linkedin.py`: collect_main(conn, settings, info), the LinkedIn main account
 - `normalize.py`: dedup_key, parse_location, parse_salary_text, remote_type, annual_pay
 - `filters.py`: apply(job, settings, conn)
 
-Called by: `collect()` and `collect_linkedin()` in `../app/runner.py`. Then `run()` there dedupes with normalize.dedup_key and filters with filters.apply.
+Called by: `collect()` (through `source_list()`) and `collect_linkedin()` in `../app/runner.py`. Then `run()` there dedupes with normalize.dedup_key and filters with filters.apply.
 
 Do NOT load: `../s02_score/`, `../s03_tailor/`, `../s04_notify/`, `../app/web/templates/`.
 
@@ -28,12 +30,17 @@ Do NOT load: `../s02_score/`, `../s03_tailor/`, `../s04_notify/`, `../app/web/te
 
 - Job dicts with the 16 keys of JOB_COLUMNS (`../app/runner.py`).
 - jobs rows with grp `unscored` or `review`, plus the run summary counts.
+- The runner also sets `_collector` (the source name) on each job, and a source may set `_review_reason`. Neither is a column; `run()` uses `_collector` to pick `settings.for_source(name)` and `_review_reason` to send the job to Review.
 
 ## Adding a source
 
 - A source is one module in `sources/` with `collect(settings) -> list[dict]`. It returns dicts with the 16 JOB_COLUMNS keys.
 - It logs and swallows per-search errors.
-- Register it in `collect()` in `../app/runner.py` and in `_sources()` in `../app/cli.py`.
+- Fetch through `_http.get`, not `httpx` directly.
+- Pre-filter with `filters.title_close` so the source does not return titles the filter would drop.
+- Register it in `source_list()` in `../app/runner.py` only; the CLI reuses that list.
+- Add the collector name to `SOURCE_NAMES` in `../_shared/settings.py` so `sources.overrides` accepts it.
+- When the source has no description, set `_review_reason` on the job (the job lands in Review without scoring).
 - Add a fixture under `tests/fixtures/` and a test in `tests/test_sources.py`. Tests never touch the network.
 
 ## Check

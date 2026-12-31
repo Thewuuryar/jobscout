@@ -4,9 +4,11 @@ import types
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
-from jobscout._shared.settings import Settings
-from jobscout.s01_collect.sources import jobspy_src, usajobs
+from jobscout._shared import db
+from jobscout._shared.settings import Place, Settings
+from jobscout.s01_collect.sources import edjoin, higheredjobs, jobspy_src, neogov, usajobs
 
 FIX = Path(__file__).with_name("fixtures")
 
@@ -73,7 +75,7 @@ def test_jobspy_collect_with_fake_scrape(monkeypatch):
         return pd.DataFrame(_load("jobspy_sample.json")[:1])
 
     monkeypatch.setitem(sys.modules, "jobspy", types.SimpleNamespace(scrape_jobs=fake_scrape))
-    s = Settings(titles={"Systems Engineer": ["SRE"]})
+    s = Settings(titles={"Systems Engineer": ["SRE"]}, places=[Place(name="Los Angeles, CA", radius_miles=40)])
     jobs = jobspy_src.collect(s)
     # 2 titles x (1 place + 1 remote) searches; the first one raised and was skipped
     assert len(calls) == 4 and len(jobs) == 3
@@ -99,9 +101,113 @@ def test_usajobs_collect_dedupes_and_survives_errors(monkeypatch):
         return Resp()
 
     monkeypatch.setattr(usajobs.httpx, "get", fake_get)
-    s = Settings(titles={"Systems Engineer": ["SRE"]})
+    s = Settings(titles={"Systems Engineer": ["SRE"]}, places=[Place(name="Los Angeles, CA", radius_miles=40)])
     jobs = usajobs.collect(s)
     assert len(calls) == 2
     assert [j["source_id"] for j in jobs] == ["800000001", "800000002"]
     assert calls[1]["params"]["JobCategoryCode"] == "2210"
     assert calls[1]["timeout"] == 30
+
+
+def _neogov_bytes():
+    return (FIX / "neogov_sample.xml").read_bytes()
+
+
+def test_neogov_parse_feed():
+    jobs = neogov.parse_feed(_neogov_bytes(), Settings())
+    assert [j["source_id"] for j in jobs] == ["5589503", "5540721"]
+    a, b = jobs
+    assert a["source"] == "neogov" and a["apply_url"] is None
+    assert a["company"] == "Los Angeles County Office of Education"
+    assert (a["city"], a["state"]) == ("Downey", "CA")
+    assert a["location_text"] == "Downey, CA"
+    assert (a["salary_min"], a["salary_max"], a["salary_interval"]) == (10151.0, 12576.0, "monthly")
+    assert a["salary_source"] == "direct_data"
+    assert a["posted_at"] == "2026-12-22"
+    assert "Administers Linux servers." in a["description"] and "<" not in a["description"]
+    assert b["salary_interval"] == "hourly"
+
+
+def test_neogov_skip_promotional():
+    s = Settings()
+    s.sources.neogov.skip_promotional = True
+    jobs = neogov.parse_feed(_neogov_bytes(), s)
+    assert [j["title"] for j in jobs] == ["Linux Engineer"]
+
+
+def test_neogov_empty_feed_raises():
+    with pytest.raises(ValueError):
+        neogov.parse_feed(b"<rss><channel></channel></rss>", Settings())
+
+
+def test_neogov_collect_once_per_min_hours(monkeypatch):
+    calls = []
+
+    def fake_get(url, **kw):
+        calls.append(kw["params"]["agency"])
+        return types.SimpleNamespace(content=_neogov_bytes())
+
+    monkeypatch.setattr(neogov._http, "get", fake_get)
+    s = Settings()
+    s.sources.neogov.agencies = ["a", "b"]
+
+    def stamped():
+        conn = db.connect()
+        try:
+            return conn.execute("SELECT 1 FROM kv WHERE key='neogov_fetched'").fetchone()
+        finally:
+            conn.close()
+
+    assert len(neogov.collect(s)) == 4 and calls == ["a", "b"]
+    assert neogov.collect(s) == [] and len(calls) == 2
+    conn = db.connect()
+    conn.execute("DELETE FROM kv WHERE key='neogov_fetched'")
+    conn.commit()
+    conn.close()
+    s.sources.neogov.min_hours = 0
+    assert len(neogov.collect(s)) == 4 and len(calls) == 4
+    assert stamped() is None
+
+
+def test_edjoin_map_item():
+    job = edjoin.map_item(_load("edjoin_search.json")["data"][0])
+    assert job["source"] == "edjoin" and job["source_id"] == "2302566"
+    assert job["title"] == "Web Infrastructure Systems Administrator"
+    assert job["company"] == "Santa Ana Unified School District"
+    assert (job["city"], job["state"]) == ("Santa Ana", "CA")
+    assert (job["salary_min"], job["salary_max"], job["salary_interval"]) == (7999.0, 10617.0, "monthly")
+    assert job["salary_source"] == "direct_data"
+    assert job["posted_at"] == "2026-12-11"
+    assert job["url"] == "https://www.edjoin.org/Home/JobPosting/2302566"
+
+
+def test_edjoin_collect_filters_county_and_fetches_description(monkeypatch):
+    search = (FIX / "edjoin_search.json").read_text()
+    posting = (FIX / "edjoin_posting.html").read_text()
+
+    def fake_get(url, **kw):
+        if url == edjoin.SEARCH:
+            return types.SimpleNamespace(json=lambda: json.loads(search))
+        assert url == edjoin.POSTING.format(id=2302566)
+        return types.SimpleNamespace(text=posting)
+
+    monkeypatch.setattr(edjoin._http, "get", fake_get)
+    jobs = edjoin.collect(Settings(titles={"Systems Administrator": []}))
+    assert [j["source_id"] for j in jobs] == ["2302566"]
+    assert jobs[0]["description"] == "Maintains Linux and Windows servers."
+
+
+def test_higheredjobs_parse_feed():
+    jobs = higheredjobs.parse_feed((FIX / "higheredjobs_sample.xml").read_bytes(), Settings())
+    assert len(jobs) == 1
+    job = jobs[0]
+    assert job["source"] == "higheredjobs" and job["source_id"] == "179650804"
+    assert job["company"] == "University of California, Los Angeles"
+    assert (job["city"], job["state"]) == ("Los Angeles", "CA")
+    assert job["posted_at"] == "2026-12-26"
+    assert job["description"] == "" and job["_review_reason"]
+
+
+def test_higheredjobs_blocked_page_raises():
+    with pytest.raises(ValueError):
+        higheredjobs.parse_feed(b"<html><script src='/_Incapsula_Resource'></script></html>", Settings())

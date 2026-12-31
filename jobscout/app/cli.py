@@ -53,17 +53,21 @@ def _smoke_settings():
     title = next(iter(settings.titles))
     settings.titles = {title: []}
     settings.places = settings.places[:1]
+    for o in settings.sources.overrides.values():
+        if o.titles:
+            o.titles = {next(iter(o.titles)): []}
+        if o.places:
+            o.places = o.places[:1]
     settings.sources.results_per_search = 3
+    settings.sources.neogov.agencies = settings.sources.neogov.agencies[:1]
+    settings.sources.neogov.min_hours = 0  # smoke writes nothing
     return settings
 
 
 def _sources(settings):
-    from jobscout.s01_collect.sources import jobspy_src, usajobs
+    from jobscout.app import runner
 
-    sources = [("jobspy", jobspy_src.collect)]
-    if settings.sources.usajobs and os.environ.get("USAJOBS_API_KEY"):
-        sources.append(("usajobs", usajobs.collect))
-    return sources
+    return runner.source_list(settings)
 
 
 def _smoke_account(conn, settings, account, sleep, browser):
@@ -140,7 +144,7 @@ def smoke(args):
             handler.errors.clear()
             count = 0
             try:
-                count = len(fn(settings))
+                count = len(fn(settings.for_source(name)))
             except Exception as e:
                 handler.errors.append(str(e))
             print(f"{name}: {count} jobs, {len(handler.errors)} errors")

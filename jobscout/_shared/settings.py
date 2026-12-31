@@ -17,6 +17,8 @@ ENV_VARS = [
     "LINKEDIN_MOCK_EMAIL", "LINKEDIN_MOCK_PASSWORD",
 ]
 
+SOURCE_NAMES = ("jobspy", "usajobs", "neogov", "edjoin", "higheredjobs", "linkedin_main")
+
 
 class Model(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -71,12 +73,62 @@ class Cutoffs(Model):
     confidence_min: float = 0.7
 
 
+class SourceSearch(Model):
+    titles: dict[str, list[str]] | None = None
+    places: list[Place] | None = None
+
+
+class Neogov(Model):
+    enabled: bool = True
+    agencies: list[str] = [
+        "lacounty", "lacity", "lacoe", "lawa", "longbeach", "longbeachusd",
+        "pasadena", "glendaleca", "santamonica", "smc", "culvercity",
+        "elsegundo", "montereypark", "whittier", "westcovina", "pomona",
+        "downey", "elcamino", "santaclarita", "canyons", "palmdale", "ventura",
+        "vcccd", "riverside", "rccd", "sanbernardino", "sbccd", "ontario",
+        "irvine", "anaheim", "fullerton", "santaana", "costamesa",
+        "huntingtonbeach", "newportbeach", "orange", "socccd", "cccd",
+        "sdcounty", "sandiego",
+        "minneapolismn", "hennepin", "ramsey", "stpaul", "dakota",
+        "bloomingtonmn", "plymouthmn", "metrocouncil", "hennepintech",
+    ]
+    min_hours: int = 20
+    skip_promotional: bool = False
+
+
+class Edjoin(Model):
+    enabled: bool = True
+    counties: list[str] = [
+        "Los Angeles", "Orange", "Ventura", "Riverside", "San Bernardino",
+    ]
+    rows: int = 50
+
+
+class HigherEdJobs(Model):
+    enabled: bool = True
+    categories: list[int] = [173, 163, 162]
+
+
 class Sources(Model):
     jobspy_sites: list[str] = ["indeed"]
     results_per_search: int = 30
     hours_old: int = 36
     usajobs: bool = True
     usajobs_series: str = "2210"
+    neogov: Neogov = Neogov()
+    edjoin: Edjoin = Edjoin()
+    higheredjobs: HigherEdJobs = HigherEdJobs()
+    overrides: dict[str, SourceSearch] = {}
+
+    @field_validator("overrides")
+    @classmethod
+    def _check_overrides(cls, v):
+        for k in v:
+            if k not in SOURCE_NAMES:
+                raise ValueError(
+                    f"unknown source {k!r}; use one of {', '.join(SOURCE_NAMES)}"
+                )
+        return v
 
 
 class Models(Model):
@@ -106,8 +158,12 @@ class Settings(Model):
     ]
     seniority_allowed: list[str] = ["mid", "senior", "staff_principal"]
     pay_floor_annual: int = 140000
-    places: list[Place] = [Place(name="Los Angeles, CA", radius_miles=40)]
-    remote_states_ok: list[str] = ["CA"]
+    places: list[Place] = [
+        Place(name="Los Angeles, CA", radius_miles=40),
+        Place(name="Orange County, CA", radius_miles=25),
+        Place(name="Minneapolis, MN", radius_miles=30),
+    ]
+    remote_states_ok: list[str] = ["CA", "MN"]
     companies: Companies = Companies()
     skills: dict[str, Skill] = {
         "Linux": Skill(aliases=["RHEL", "Red Hat", "Ubuntu"], held=True),
@@ -122,6 +178,18 @@ class Settings(Model):
     models: Models = Models()
     linkedin: Linkedin = Linkedin()
     banned_terms: list[str] = ["AAP"]
+
+    def for_source(self, name):
+        """These settings with sources.overrides[name] applied; self when there is none."""
+        o = self.sources.overrides.get(name) if name else None
+        if o is None or (o.titles is None and o.places is None):
+            return self
+        s = self.model_copy(deep=True)
+        if o.titles is not None:
+            s.titles = o.titles
+        if o.places is not None:
+            s.places = o.places
+        return s
 
 
 class Contact(Model):
