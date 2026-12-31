@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 # 11. jobscout: LinkedIn login race, saved block pages, and account problems in the run summary
 Goal: a login page that redirects to the feed while jobscout waits no longer fails the login, every captcha or checkpoint pause saves the page it saw, and a LinkedIn account that is paused or failed shows up as an error in the run summary.
@@ -146,7 +146,7 @@ Previous: [10. jobscout: fixes from the first smoke run](10-jobscout-smoke-fixes
   Risk: `runner` doesn't expose `settings_mod`, or `Settings().linkedin` isn't writable. `main_env` (line 308) shows that it is.
   Escalate if: making the run `error` breaks a Telegram or web test that expects `ok` with LinkedIn enabled.
 
-- [ ] 5. Close the plan and open the PR
+- [x] 5. Close the plan and open the PR
   Files:
     - Modify: `docs/plans/11-jobscout-linkedin-visibility.md` (frontmatter and ticks)
     - Modify: `docs/plans/_index.md` (regenerated)
