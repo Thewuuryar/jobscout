@@ -391,7 +391,7 @@ One step is one commit. Run the test command before each commit.
   Risk: a rescore calls the model once per job, and the deadline only stops new calls. One slow call can still run past the deadline, but the 2-minute margin covers it.
   Escalate if: `decide.run` caches or rate-limits in a way that changes these counts.
 
-- [ ] 11. Add the CLI commands `collect --source NAME` and `score [--all]`
+- [x] 11. Add the CLI commands `collect --source NAME` and `score [--all]`
   Files:
     - Modify: `jobscout/app/cli.py` (add `_run_runner`, `collect_cmd` and `score_cmd`; `main`)
     - Test: `tests/test_cli.py`

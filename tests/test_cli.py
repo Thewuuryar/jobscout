@@ -1,7 +1,10 @@
 import logging
 
+import pytest
+
 from jobscout._shared import db
-from jobscout.app import cli
+from jobscout.app import cli, runner
+from jobscout.s02_score import decide
 from jobscout.s01_collect.sources import jobspy_src, usajobs
 
 
@@ -69,3 +72,37 @@ def test_smoke_skips_usajobs_without_key(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "jobspy: 0 jobs, 0 errors" in out
     assert "usajobs" not in out
+
+
+def _edjoin_job():
+    return {
+        "source": "edjoin", "source_id": "1", "url": "https://x.test/1", "apply_url": None,
+        "title": "Systems Engineer", "company": "Acme", "location_text": "Los Angeles, CA",
+        "state": "CA", "city": "Los Angeles", "remote_type": "onsite",
+        "salary_min": 150000, "salary_max": 180000, "salary_interval": "yearly",
+        "salary_source": "direct_data", "description": "", "posted_at": None,
+    }
+
+
+def test_collect_runs_one_source(monkeypatch, capsys):
+    monkeypatch.setattr(runner, "source_list", lambda s: [("edjoin", lambda s: [_edjoin_job()])])
+    assert cli.main(["collect", "--source", "edjoin"]) == 0
+    assert capsys.readouterr().out.startswith("ok:")
+
+
+def test_collect_refuses_when_a_run_is_active(monkeypatch, capsys):
+    conn = db.connect()
+    conn.execute(
+        "INSERT INTO runs (started_at, status) VALUES (?, 'running')", (runner._iso(runner._now()),)
+    )
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(runner, "source_list", lambda s: pytest.fail("must not collect"))
+    assert cli.main(["collect", "--source", "edjoin"]) == 1
+    assert "a run is already in progress" in capsys.readouterr().out
+
+
+def test_score_all_runs(monkeypatch, capsys):
+    monkeypatch.setattr(decide, "run", lambda *a, **kw: None)
+    assert cli.main(["score", "--all"]) == 0
+    assert capsys.readouterr().out.startswith("ok:")

@@ -1,4 +1,4 @@
-"""Manual commands: `python -m jobscout.app.cli smoke|import-applied <csv>|label <id> <label>|eval|seed-skills|import-profile <path>...`."""
+"""Manual commands: `python -m jobscout.app.cli smoke|import-applied <csv>|label <id> <label>|eval|collect --source <name>|score [--all]|seed-skills|import-profile <path>...`."""
 import argparse
 import csv
 import json
@@ -12,8 +12,9 @@ import openai
 import yaml
 
 from jobscout._shared import db
+from jobscout._shared import settings as settings_mod
 from jobscout.s02_score import score
-from jobscout._shared.settings import DEFAULTS, Settings
+from jobscout._shared.settings import DEFAULTS, SOURCE_NAMES, Settings
 
 
 class _ErrorCollector(logging.Handler):
@@ -279,6 +280,38 @@ def import_profile(args):
     return 1 if errors else 0
 
 
+def _run_runner(argv):
+    """Run one runner mode in this process and print the run's status and summary."""
+    from jobscout.app import runner
+
+    conn = db.connect()
+    try:
+        settings = settings_mod.load_settings(conn)
+        if runner.active_run(conn, settings.schedule.run_timeout_min):
+            print("a run is already in progress")
+            return 1
+    finally:
+        conn.close()
+    runner.main(argv)
+    conn = db.connect()
+    try:
+        row = conn.execute(
+            "SELECT status, summary_json FROM runs ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+    finally:
+        conn.close()
+    print(f"{row['status']}: {row['summary_json']}")
+    return 0 if row["status"] == "ok" else 1
+
+
+def collect_cmd(args):
+    return _run_runner(["--source", args.source])
+
+
+def score_cmd(args):
+    return _run_runner(["--score", "all" if args.all else "unscored"])
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="jobscout.app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -306,6 +339,15 @@ def main(argv=None):
     )
     p.add_argument("paths", nargs="+", metavar="path")
     p.set_defaults(func=import_profile)
+    p = sub.add_parser("collect", help="collect, filter and save one source now (no scoring)")
+    p.add_argument("--source", required=True, choices=SOURCE_NAMES)
+    p.set_defaults(func=collect_cmd)
+    p = sub.add_parser(
+        "score",
+        help="score unscored jobs now; --all rescores every job except applied and rejected",
+    )
+    p.add_argument("--all", action="store_true")
+    p.set_defaults(func=score_cmd)
     args = parser.parse_args(argv)
     return args.func(args)
 
