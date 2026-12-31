@@ -51,7 +51,7 @@ def fail_running(conn, message):
 
 def source_list(settings):
     """The enabled sources as (name, collect function) pairs."""
-    from jobscout.s01_collect.sources import edjoin, jobspy_src, neogov, usajobs
+    from jobscout.s01_collect.sources import edjoin, higheredjobs, jobspy_src, neogov, usajobs
 
     sources = [("jobspy", jobspy_src.collect)]
     if settings.sources.usajobs and os.environ.get("USAJOBS_API_KEY"):
@@ -60,6 +60,8 @@ def source_list(settings):
         sources.append(("neogov", neogov.collect))
     if settings.sources.edjoin.enabled:
         sources.append(("edjoin", edjoin.collect))
+    if settings.sources.higheredjobs.enabled:
+        sources.append(("higheredjobs", higheredjobs.collect))
     return sources
 
 

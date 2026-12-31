@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>HigherEdJobs - Information Technology</title>
+    <link>https://www.higheredjobs.com</link>
+    <description>HigherEdJobs category feed</description>
+    <item>
+      <title>Senior Linux Systems Administrator</title>
+      <description>University of California, Los Angeles (Los Angeles, CA)</description>
+      <link>https://www.higheredjobs.com/details.cfm?JobCode=179650804</link>
+      <pubDate>Sat, 26 Dec 2026 09:40:08 EST</pubDate>
+      <guid>https://www.higheredjobs.com/details.cfm?JobCode=179650804</guid>
+    </item>
+    <item>
+      <title>Physical Therapy Professor</title>
+      <description>Example State University (Springfield, IL)</description>
+      <link>https://www.higheredjobs.com/details.cfm?JobCode=179650805</link>
+      <pubDate>Fri, 25 Dec 2026 08:00:00 EST</pubDate>
+      <guid>https://www.higheredjobs.com/details.cfm?JobCode=179650805</guid>
+    </item>
+  </channel>
+</rss>

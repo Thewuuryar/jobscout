@@ -8,7 +8,7 @@ import pytest
 
 from jobscout._shared import db
 from jobscout._shared.settings import Place, Settings
-from jobscout.s01_collect.sources import edjoin, jobspy_src, neogov, usajobs
+from jobscout.s01_collect.sources import edjoin, higheredjobs, jobspy_src, neogov, usajobs
 
 FIX = Path(__file__).with_name("fixtures")
 
@@ -195,3 +195,19 @@ def test_edjoin_collect_filters_county_and_fetches_description(monkeypatch):
     jobs = edjoin.collect(Settings(titles={"Systems Administrator": []}))
     assert [j["source_id"] for j in jobs] == ["2302566"]
     assert jobs[0]["description"] == "Maintains Linux and Windows servers."
+
+
+def test_higheredjobs_parse_feed():
+    jobs = higheredjobs.parse_feed((FIX / "higheredjobs_sample.xml").read_bytes(), Settings())
+    assert len(jobs) == 1
+    job = jobs[0]
+    assert job["source"] == "higheredjobs" and job["source_id"] == "179650804"
+    assert job["company"] == "University of California, Los Angeles"
+    assert (job["city"], job["state"]) == ("Los Angeles", "CA")
+    assert job["posted_at"] == "2026-12-26"
+    assert job["description"] == "" and job["_review_reason"]
+
+
+def test_higheredjobs_blocked_page_raises():
+    with pytest.raises(ValueError):
+        higheredjobs.parse_feed(b"<html><script src='/_Incapsula_Resource'></script></html>", Settings())

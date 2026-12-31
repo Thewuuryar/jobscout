@@ -117,3 +117,13 @@ def test_review_reason_from_source(conn):
     runner.run(conn, Settings(), [job(_review_reason="no description (HigherEdJobs feed)")])
     row = conn.execute("SELECT grp, review_reason FROM jobs").fetchone()
     assert (row["grp"], row["review_reason"]) == ("review", "no description (HigherEdJobs feed)")
+
+
+def test_higheredjobs_job_goes_to_review(conn):
+    from pathlib import Path
+
+    from jobscout.s01_collect.sources import higheredjobs
+
+    xml = (Path(__file__).with_name("fixtures") / "higheredjobs_sample.xml").read_bytes()
+    runner.run(conn, Settings(), higheredjobs.parse_feed(xml, Settings()))
+    assert conn.execute("SELECT grp FROM jobs").fetchone()["grp"] == "review"

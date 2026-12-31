@@ -268,7 +268,7 @@ Previous: [12. jobscout: ICM restructure into numbered stage packages](12-jobsco
   Risk: `LoadJobs` is EdJoin's own page endpoint, not a published API, so it could change. Errors are logged and the run continues.
   Escalate if: the real smoke in step 8 shows `edjoin: 0 jobs` with an HTTP 500. That's what the request without `sortVal`/`searchID` returned.
 
-- [ ] 6. Add the HigherEdJobs source
+- [x] 6. Add the HigherEdJobs source
   Files:
     - Create: `jobscout/s01_collect/sources/higheredjobs.py`
     - Create: `tests/fixtures/higheredjobs_sample.xml`
