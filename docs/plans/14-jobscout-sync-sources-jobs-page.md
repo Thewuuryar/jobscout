@@ -225,7 +225,7 @@ One step is one commit. Run the test command before each commit.
   Risk: the Ashby `workplaceType` values `Hybrid`/`OnSite` and Lever's `onsite` spelling are unverified. `_workplace` falls back to text detection, so a wrong guess only weakens remote detection.
   Escalate if: a mapper needs a field not listed under Facts.
 
-- [ ] 5. Add the Adzuna source
+- [x] 5. Add the Adzuna source
   Files:
     - Create: `jobscout/s01_collect/sources/adzuna.py`
     - Create: `tests/fixtures/adzuna_sample.json`

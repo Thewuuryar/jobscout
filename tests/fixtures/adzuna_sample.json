@@ -1,0 +1,35 @@
+{
+  "count": 2,
+  "results": [
+    {
+      "id": "4812345678",
+      "title": "Systems Administrator",
+      "company": {"display_name": "Acme Corp"},
+      "location": {
+        "display_name": "Los Angeles, Los Angeles County",
+        "area": ["US", "California", "Los Angeles County", "Los Angeles"]
+      },
+      "description": "Manage Linux servers and Ansible playbooks for our data center...",
+      "created": "2026-12-29T10:15:00Z",
+      "redirect_url": "https://www.adzuna.com/land/ad/4812345678",
+      "salary_min": 110000,
+      "salary_max": 130000,
+      "salary_is_predicted": "0"
+    },
+    {
+      "id": "4812345679",
+      "title": "Senior Systems Engineer",
+      "company": {"display_name": "Beta Inc"},
+      "location": {
+        "display_name": "Irvine, Orange County",
+        "area": ["US", "California", "Orange County", "Irvine"]
+      },
+      "description": "Own our virtualization stack...",
+      "created": "2026-12-30T08:00:00Z",
+      "redirect_url": "https://www.adzuna.com/land/ad/4812345679",
+      "salary_min": 95000.5,
+      "salary_max": 95000.5,
+      "salary_is_predicted": "1"
+    }
+  ]
+}

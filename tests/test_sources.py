@@ -8,7 +8,7 @@ import pytest
 
 from jobscout._shared import db
 from jobscout._shared.settings import Place, Settings
-from jobscout.s01_collect.sources import ats_boards, edjoin, higheredjobs, jobspy_src, neogov, usajobs
+from jobscout.s01_collect.sources import adzuna, ats_boards, edjoin, higheredjobs, jobspy_src, neogov, usajobs
 
 FIX = Path(__file__).with_name("fixtures")
 
@@ -285,3 +285,58 @@ def test_ats_collect_survives_one_failing_slug(monkeypatch):
     s.sources.ats_boards.smartrecruiters = {"Acme": "Acme"}
     jobs = ats_boards.collect(s)
     assert [(j["source"], j["company"]) for j in jobs] == [("greenhouse", "Good Co"), ("smartrecruiters", "Acme")]
+
+
+def test_adzuna_map_result():
+    first, predicted = [adzuna.map_result(r) for r in _load("adzuna_sample.json")["results"]]
+    assert first["source"] == "adzuna" and first["source_id"] == "4812345678"
+    assert (first["city"], first["state"]) == ("Los Angeles", "CA")
+    assert first["location_text"] == "Los Angeles, California"
+    assert first["company"] == "Acme Corp" and first["url"].endswith("/4812345678")
+    assert (first["salary_min"], first["salary_max"], first["salary_interval"]) == (110000, 130000, "yearly")
+    assert first["salary_source"] == "direct_data" and first["posted_at"] == "2026-12-29T10:15:00Z"
+    assert predicted["salary_source"] == "estimated"
+    assert (predicted["city"], predicted["state"]) == ("Irvine", "CA")
+
+
+def test_adzuna_collect_builds_params_per_title_and_place(monkeypatch):
+    monkeypatch.setenv("ADZUNA_APP_ID", "id1")
+    monkeypatch.setenv("ADZUNA_APP_KEY", "key1")
+    sample = _load("adzuna_sample.json")
+    calls = []
+
+    def fake_get(url, **kw):
+        calls.append((url, kw["params"]))
+        return types.SimpleNamespace(json=lambda: sample)
+
+    monkeypatch.setattr(adzuna._http, "get", fake_get)
+    s = Settings()
+    jobs = adzuna.collect(s)
+    n_titles = sum(1 + len(v) for v in s.titles.values())
+    assert len(calls) == n_titles * len(s.places)
+    url, params = calls[0]
+    place = s.places[0]
+    assert url == adzuna.API
+    assert params["app_id"] == "id1" and params["app_key"] == "key1"
+    assert params["where"] == place.name and params["distance"] == round(place.radius_miles * 1.609)
+    assert params["max_days_old"] == 3 and params["results_per_page"] == 50
+    assert params["content-type"] == "application/json"
+    assert sorted(j["source_id"] for j in jobs) == ["4812345678", "4812345679"]
+
+
+def test_adzuna_collect_stops_on_429(monkeypatch):
+    import httpx
+
+    monkeypatch.setenv("ADZUNA_APP_ID", "id1")
+    monkeypatch.setenv("ADZUNA_APP_KEY", "key1")
+    calls = []
+
+    def fake_get(url, **kw):
+        calls.append(kw["params"])
+        req = httpx.Request("GET", url)
+        raise httpx.HTTPStatusError("429", request=req, response=httpx.Response(429, request=req))
+
+    monkeypatch.setattr(adzuna._http, "get", fake_get)
+    with pytest.raises(httpx.HTTPStatusError):
+        adzuna.collect(Settings())
+    assert len(calls) == 1
