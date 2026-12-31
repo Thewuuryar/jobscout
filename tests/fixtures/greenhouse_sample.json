@@ -1,0 +1,23 @@
+{
+  "jobs": [
+    {
+      "id": 4001,
+      "title": "Senior Systems Engineer",
+      "absolute_url": "https://boards.greenhouse.io/acme/jobs/4001",
+      "company_name": "Acme Inc",
+      "location": {"name": "Remote"},
+      "first_published": "2026-12-15T11:14:49-05:00",
+      "content": "&lt;p&gt;Linux&lt;/p&gt;"
+    },
+    {
+      "id": 4002,
+      "title": "Account Executive",
+      "absolute_url": "https://boards.greenhouse.io/acme/jobs/4002",
+      "company_name": "Acme Inc",
+      "location": {"name": "San Francisco, CA"},
+      "first_published": "2026-12-16T09:00:00-05:00",
+      "content": "&lt;p&gt;Sell things&lt;/p&gt;"
+    }
+  ],
+  "meta": {"total": 2}
+}

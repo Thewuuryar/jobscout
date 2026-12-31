@@ -8,7 +8,7 @@ import pytest
 
 from jobscout._shared import db
 from jobscout._shared.settings import Place, Settings
-from jobscout.s01_collect.sources import edjoin, higheredjobs, jobspy_src, neogov, usajobs
+from jobscout.s01_collect.sources import ats_boards, edjoin, higheredjobs, jobspy_src, neogov, usajobs
 
 FIX = Path(__file__).with_name("fixtures")
 
@@ -211,3 +211,77 @@ def test_higheredjobs_parse_feed():
 def test_higheredjobs_blocked_page_raises():
     with pytest.raises(ValueError):
         higheredjobs.parse_feed(b"<html><script src='/_Incapsula_Resource'></script></html>", Settings())
+
+
+def test_ats_greenhouse_map():
+    jobs = ats_boards.map_greenhouse(_load("greenhouse_sample.json"), "Acme", Settings())
+    assert len(jobs) == 1
+    job = jobs[0]
+    assert job["source"] == "greenhouse" and job["source_id"] == "4001"
+    assert job["url"] == "https://boards.greenhouse.io/acme/jobs/4001"
+    assert job["company"] == "Acme" and job["description"] == "Linux"
+    assert job["posted_at"] == "2026-12-15T11:14:49-05:00"
+    assert job["remote_type"] == "remote"
+
+
+def test_ats_ashby_map_usd_and_eur_pay():
+    data = _load("ashby_sample.json")
+    jobs = ats_boards.map_ashby(data, "Acme", Settings())
+    assert len(jobs) == 1
+    job = jobs[0]
+    assert job["source"] == "ashby" and job["url"] == "https://jobs.ashbyhq.com/acme/ash-1"
+    assert job["apply_url"].endswith("/application")
+    assert job["posted_at"] == "2026-12-29T10:00:00.000+00:00" and job["remote_type"] == "hybrid"
+    assert (job["salary_min"], job["salary_max"], job["salary_interval"]) == (150000, 190000, "yearly")
+    assert job["salary_source"] == "direct_data"
+    data["jobs"][0]["compensation"]["summaryComponents"][0]["currencyCode"] = "EUR"
+    job = ats_boards.map_ashby(data, "Acme", Settings())[0]
+    assert job["salary_min"] is None and job["salary_max"] is None
+    assert job["salary_interval"] is None and job["salary_source"] is None
+    data["jobs"][0]["isListed"] = False
+    assert ats_boards.map_ashby(data, "Acme", Settings()) == []
+
+
+def test_ats_lever_map():
+    jobs = ats_boards.map_lever(_load("lever_sample.json"), "Acme", Settings())
+    assert len(jobs) == 1
+    job = jobs[0]
+    assert job["source"] == "lever" and job["source_id"] == "lev-1"
+    assert job["url"] == "https://jobs.lever.co/acme/lev-1"
+    assert job["posted_at"] == "2026-12-29T00:00:00+00:00"
+    assert (job["city"], job["state"], job["remote_type"]) == ("Irvine", "CA", "hybrid")
+
+
+def test_ats_smartrecruiters_map():
+    data = _load("smartrecruiters_sample.json")
+    items = ats_boards.map_smartrecruiters_list(data["list"], Settings())
+    assert [i["id"] for i in items] == ["sr-1"]
+    job = ats_boards.map_smartrecruiters_detail(data["detail"], "Acme")
+    assert job["source"] == "smartrecruiters" and job["source_id"] == "sr-1"
+    assert job["url"].startswith("https://jobs.smartrecruiters.com/Acme/sr-1")
+    assert job["posted_at"] == "2026-12-20T00:00:00.000Z" and job["remote_type"] == "hybrid"
+    assert job["description"] == "Manage Linux servers.\n\nAnsible"
+    assert (job["city"], job["state"]) == ("Los Angeles", "CA")
+
+
+def test_ats_collect_survives_one_failing_slug(monkeypatch):
+    gh = (FIX / "greenhouse_sample.json").read_text()
+    sr = _load("smartrecruiters_sample.json")
+
+    def fake_get(url, **kw):
+        if "/boards/bad/" in url:
+            raise RuntimeError("404")
+        if url == sr["list"]["content"][0]["ref"]:
+            return types.SimpleNamespace(json=lambda: sr["detail"])
+        if "smartrecruiters.com/v1/companies/Acme/postings" in url:
+            assert kw["params"] == {"limit": 100, "offset": 0, "country": "us"}
+            return types.SimpleNamespace(json=lambda: sr["list"])
+        assert "/boards/good/" in url and kw["params"] == {"content": "true"}
+        return types.SimpleNamespace(json=lambda: json.loads(gh))
+
+    monkeypatch.setattr(ats_boards._http, "get", fake_get)
+    s = Settings()
+    s.sources.ats_boards.greenhouse = {"bad": "Bad Co", "good": "Good Co"}
+    s.sources.ats_boards.smartrecruiters = {"Acme": "Acme"}
+    jobs = ats_boards.collect(s)
+    assert [(j["source"], j["company"]) for j in jobs] == [("greenhouse", "Good Co"), ("smartrecruiters", "Acme")]

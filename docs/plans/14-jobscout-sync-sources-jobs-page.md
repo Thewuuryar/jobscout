@@ -175,7 +175,7 @@ One step is one commit. Run the test command before each commit.
   Risk: an existing test may compare the defaults file to `Settings()` field by field. If it does, keep the two in step.
   Escalate if: the settings page test (`tests/test_settings.py:97-103`) breaks on the new env var names in a way that needs a template change.
 
-- [ ] 4. Add the `ats_boards` source (Greenhouse, Ashby, Lever, SmartRecruiters)
+- [x] 4. Add the `ats_boards` source (Greenhouse, Ashby, Lever, SmartRecruiters)
   Files:
     - Create: `jobscout/s01_collect/sources/ats_boards.py`
     - Create: `tests/fixtures/greenhouse_sample.json`

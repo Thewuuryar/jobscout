@@ -1,0 +1,39 @@
+{
+  "list": {
+    "offset": 0,
+    "limit": 100,
+    "totalFound": 2,
+    "content": [
+      {
+        "id": "sr-1",
+        "name": "Senior Systems Engineer",
+        "company": {"name": "Acme"},
+        "releasedDate": "2026-12-20T00:00:00.000Z",
+        "location": {"city": "Los Angeles", "region": "CA", "country": "us", "remote": false, "hybrid": true, "fullLocation": "Los Angeles, CA, United States"},
+        "ref": "https://api.smartrecruiters.com/v1/companies/Acme/postings/sr-1"
+      },
+      {
+        "id": "sr-2",
+        "name": "Account Executive",
+        "company": {"name": "Acme"},
+        "releasedDate": "2026-12-21T00:00:00.000Z",
+        "location": {"city": "Austin", "region": "TX", "country": "us", "remote": false, "hybrid": false, "fullLocation": "Austin, TX, United States"},
+        "ref": "https://api.smartrecruiters.com/v1/companies/Acme/postings/sr-2"
+      }
+    ]
+  },
+  "detail": {
+    "id": "sr-1",
+    "name": "Senior Systems Engineer",
+    "releasedDate": "2026-12-20T00:00:00.000Z",
+    "postingUrl": "https://jobs.smartrecruiters.com/Acme/sr-1-senior-systems-engineer",
+    "applyUrl": "https://jobs.smartrecruiters.com/Acme/sr-1-senior-systems-engineer?oga=true",
+    "location": {"city": "Los Angeles", "region": "CA", "country": "us", "remote": false, "hybrid": true, "fullLocation": "Los Angeles, CA, United States"},
+    "jobAd": {
+      "sections": {
+        "jobDescription": {"title": "Job Description", "text": "<p>Manage Linux servers.</p>"},
+        "qualifications": {"title": "Qualifications", "text": "<ul><li>Ansible</li></ul>"}
+      }
+    }
+  }
+}
