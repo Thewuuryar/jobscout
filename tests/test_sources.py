@@ -8,7 +8,9 @@ import pytest
 
 from jobscout._shared import db
 from jobscout._shared.settings import Place, Settings
-from jobscout.s01_collect.sources import adzuna, ats_boards, edjoin, higheredjobs, jobspy_src, neogov, usajobs
+from jobscout.s01_collect.sources import (
+    adzuna, ats_boards, edjoin, higheredjobs, jobspy_src, neogov, remoteok, usajobs, weworkremotely,
+)
 
 FIX = Path(__file__).with_name("fixtures")
 
@@ -340,3 +342,51 @@ def test_adzuna_collect_stops_on_429(monkeypatch):
     with pytest.raises(httpx.HTTPStatusError):
         adzuna.collect(Settings())
     assert len(calls) == 1
+
+
+def test_weworkremotely_parse_feed():
+    jobs = weworkremotely.parse_feed((FIX / "weworkremotely_sample.xml").read_bytes(), Settings())
+    assert len(jobs) == 1
+    job = jobs[0]
+    assert job["source"] == "weworkremotely" and job["company"] == "Acme"
+    assert job["title"] == "Senior DevOps Engineer"
+    assert job["url"] == "https://weworkremotely.com/remote-jobs/acme-senior-devops-engineer"
+    assert job["source_id"] == job["url"] and job["apply_url"] is None
+    assert job["posted_at"] == "2026-12-28" and job["remote_type"] == "remote"
+    assert job["location_text"] == "Remote (USA only)" and job["state"] is None
+    assert job["description"] == "Run our Kubernetes and Terraform platform."
+
+
+def test_weworkremotely_collect_survives_one_failing_category(monkeypatch):
+    xml = (FIX / "weworkremotely_sample.xml").read_bytes()
+
+    def fake_get(url, **kw):
+        if "bad-cat" in url:
+            raise RuntimeError("403")
+        assert url == "https://weworkremotely.com/categories/good-cat.rss"
+        return types.SimpleNamespace(content=xml)
+
+    monkeypatch.setattr(weworkremotely._http, "get", fake_get)
+    s = Settings()
+    s.sources.weworkremotely.categories = ["bad-cat", "good-cat", "good-cat"]
+    assert [j["company"] for j in weworkremotely.collect(s)] == ["Acme"]
+
+
+def test_remoteok_map_items():
+    jobs = remoteok.map_items(_load("remoteok_sample.json"), Settings())
+    assert len(jobs) == 1
+    job = jobs[0]
+    assert job["source"] == "remoteok" and job["source_id"] == "1130001"
+    assert job["url"] == "https://remoteok.com/remote-jobs/remote-devops-engineer-initech-1130001"
+    assert job["apply_url"] == "https://remoteok.com/l/1130001"
+    assert job["company"] == "Initech" and job["title"] == "DevOps Engineer"
+    assert job["location_text"] == "United States" and job["remote_type"] == "remote"
+    assert job["salary_min"] is None and job["salary_max"] is None and job["salary_source"] is None
+    assert job["posted_at"] == "2026-12-29T09:20:00+00:00"
+    assert job["description"] == "Manage AWS and CI."
+
+
+def test_remoteok_collect(monkeypatch):
+    sample = _load("remoteok_sample.json")
+    monkeypatch.setattr(remoteok._http, "get", lambda url, **kw: types.SimpleNamespace(json=lambda: sample))
+    assert [j["source_id"] for j in remoteok.collect(Settings())] == ["1130001"]

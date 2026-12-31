@@ -251,7 +251,7 @@ One step is one commit. Run the test command before each commit.
   Risk: the US `location.area` shape and the km unit of `distance` are unverified. The user's first smoke run shows real results.
   Escalate if: none during this step. After deploy, if `cli smoke` shows `adzuna` jobs with no state, the area mapping is wrong; report it rather than guessing.
 
-- [ ] 6. Add the We Work Remotely and RemoteOK sources
+- [x] 6. Add the We Work Remotely and RemoteOK sources
   Files:
     - Create: `jobscout/s01_collect/sources/weworkremotely.py`
     - Create: `jobscout/s01_collect/sources/remoteok.py`

@@ -1,0 +1,45 @@
+[
+  {"last_updated": 1767168000, "legal": "https://remoteok.com/legal - link back to the job on Remote OK and name Remote OK as the source."},
+  {
+    "id": "1130001",
+    "epoch": 1767000000,
+    "date": "2026-12-29T09:20:00+00:00",
+    "company": "Initech",
+    "position": "DevOps Engineer",
+    "tags": ["devops", "aws"],
+    "description": "<p>Manage AWS and CI.</p>",
+    "location": "United States",
+    "salary_min": 0,
+    "salary_max": 0,
+    "url": "https://remoteok.com/remote-jobs/remote-devops-engineer-initech-1130001",
+    "apply_url": "https://remoteok.com/l/1130001"
+  },
+  {
+    "id": "1130002",
+    "epoch": 1767000100,
+    "date": "2026-12-29T09:22:00+00:00",
+    "company": "Hooli",
+    "position": "DevOps Engineer",
+    "tags": ["devops"],
+    "description": "<p>EMEA only.</p>",
+    "location": "EMEA",
+    "salary_min": 90000,
+    "salary_max": 120000,
+    "url": "https://remoteok.com/remote-jobs/remote-devops-engineer-hooli-1130002",
+    "apply_url": "https://remoteok.com/l/1130002"
+  },
+  {
+    "id": "1130003",
+    "epoch": 1767000200,
+    "date": "2026-12-29T09:30:00+00:00",
+    "company": "Pied Piper",
+    "position": "Sales Development Representative",
+    "tags": ["sales"],
+    "description": "<p>Sell.</p>",
+    "location": "Worldwide",
+    "salary_min": 0,
+    "salary_max": 0,
+    "url": "https://remoteok.com/remote-jobs/remote-sdr-pied-piper-1130003",
+    "apply_url": "https://remoteok.com/l/1130003"
+  }
+]
