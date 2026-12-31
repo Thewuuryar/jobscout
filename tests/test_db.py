@@ -1,3 +1,5 @@
+import sqlite3
+
 from fastapi.testclient import TestClient
 
 from jobscout._shared import db
@@ -13,6 +15,55 @@ def test_schema_and_wal(tmp_path):
     assert {"jobs", "runs", "kv", "applied", "tailorings"} <= names
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+
+
+OLD_JOBS = """
+CREATE TABLE jobs (
+    id INTEGER PRIMARY KEY,
+    dedup_key TEXT UNIQUE,
+    source TEXT,
+    source_id TEXT,
+    url TEXT,
+    apply_url TEXT,
+    title TEXT,
+    company TEXT,
+    location_text TEXT,
+    state TEXT,
+    city TEXT,
+    remote_type TEXT,
+    salary_min REAL,
+    salary_max REAL,
+    salary_interval TEXT,
+    salary_source TEXT,
+    description TEXT,
+    posted_at TEXT,
+    first_seen TEXT,
+    status TEXT DEFAULT 'new',
+    grp TEXT,
+    score_json TEXT,
+    decision_json TEXT,
+    review_reason TEXT,
+    llm_note TEXT
+)
+"""
+
+
+def test_migrate_adds_and_backfills_collector(tmp_path):
+    path = str(tmp_path / "old.db")
+    old = sqlite3.connect(path)
+    old.execute(OLD_JOBS)
+    for key, source in (("a", "indeed"), ("b", "usajobs"), ("c", "linkedin_main")):
+        old.execute("INSERT INTO jobs(dedup_key, source) VALUES(?, ?)", (key, source))
+    old.commit()
+    old.close()
+
+    def collectors():
+        conn = db.connect(path)
+        return [r[0] for r in conn.execute("SELECT collector FROM jobs ORDER BY id")]
+
+    expected = ["jobspy", "usajobs", "linkedin_main"]
+    assert collectors() == expected
+    assert collectors() == expected
 
 
 def test_auth(monkeypatch):

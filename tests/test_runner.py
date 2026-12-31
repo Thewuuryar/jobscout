@@ -53,6 +53,20 @@ def test_jobs_page_and_status(monkeypatch, tmp_path):
     assert client.post("/jobs/999/status", data={"status": "new"}, auth=AUTH).status_code == 404
 
 
+def test_run_sets_collector(tmp_path):
+    conn = db.connect(str(tmp_path / "t.db"))
+    job = {
+        "source": "edjoin", "source_id": "1", "url": "https://x.test/1", "apply_url": None,
+        "title": "Systems Engineer", "company": "Acme", "location_text": "Los Angeles, CA",
+        "state": "CA", "city": "Los Angeles", "remote_type": "onsite",
+        "salary_min": 150000, "salary_max": 180000, "salary_interval": "yearly",
+        "salary_source": "direct_data", "description": "", "posted_at": None,
+        "_collector": "edjoin",
+    }
+    assert runner.run(conn, Settings(), [job])["kept"] == 1
+    assert conn.execute("SELECT collector FROM jobs").fetchone()[0] == "edjoin"
+
+
 def test_active_run_guard(tmp_path):
     conn = db.connect(str(tmp_path / "t.db"))
     conn.execute(

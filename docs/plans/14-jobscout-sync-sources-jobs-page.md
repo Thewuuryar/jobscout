@@ -126,7 +126,7 @@ One step is one commit. Run the test command before each commit.
   Risk: none.
   Escalate if: `jobscout/s01_collect/sources/higheredjobs.py` does not exist on `origin/main` (plan 13 not merged yet). Stop and tell the user.
 
-- [ ] 2. Add the `jobs.collector` column, its one-time backfill, and set it on insert
+- [x] 2. Add the `jobs.collector` column, its one-time backfill, and set it on insert
   Files:
     - Modify: `jobscout/_shared/schema.sql` (the jobs table: add `collector TEXT` after `source`)
     - Modify: `jobscout/_shared/db.py` (`connect`)

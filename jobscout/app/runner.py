@@ -118,6 +118,7 @@ def run(conn, settings, jobs, errors=None):
         row = {c: job.get(c) for c in JOB_COLUMNS}
         row.update(
             dedup_key=key,
+            collector=job.get("_collector"),
             first_seen=now,
             status="new",
             grp="review" if review_reason else "unscored",
