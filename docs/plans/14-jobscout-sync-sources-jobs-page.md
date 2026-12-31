@@ -359,7 +359,7 @@ One step is one commit. Run the test command before each commit.
   Risk: argparse reading pytest's `sys.argv`. The `argv or []` rule prevents it.
   Escalate if: any existing test calls `runner.main` with arguments, or relies on `collect` having exactly two parameters in a way the keyword-only `only` breaks.
 
-- [ ] 10. Add the score modes: `--score unscored` and `--score all`, looping until done or the deadline
+- [x] 10. Add the score modes: `--score unscored` and `--score all`, looping until done or the deadline
   Files:
     - Modify: `jobscout/app/runner.py` (`score_unscored`; add `_score_rows`, `score_all_unscored` and `rescore`; `main`)
     - Test: `tests/test_decide.py`

@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 
 from jobscout.s04_notify import telegram
@@ -174,18 +175,22 @@ def run(conn, settings, jobs, errors=None):
     return summary
 
 
-def score_unscored(conn, settings, limit=MAX_SCORED_PER_RUN, matched=None):
-    """Score up to `limit` unscored jobs. Returns (scored, unscored_left).
+def _score_rows(conn, settings, rows, matched=None, keep_on_fail=False, deadline=None):
+    """Score each row and store the result. Returns (scored, failed, stopped).
 
-    If `matched` is a list, the ids of jobs that became `match` are appended to it."""
-    rows = conn.execute(
-        "SELECT * FROM jobs WHERE grp='unscored' ORDER BY id LIMIT ?", (limit,)
-    ).fetchall()
-    scored = 0
+    With keep_on_fail, a row whose model call failed is left as it was and counted in failed.
+    `stopped` is True when the monotonic `deadline` passed before all rows were done.
+    If `matched` is a list, the ids of jobs that became `match` from another group are appended."""
+    scored = failed = 0
     for row in rows:
+        if deadline is not None and time.monotonic() >= deadline:
+            return scored, failed, True
         job = dict(row)
         code = score.code_score(job, settings)
         decision = decide.run(job, code, settings)
+        if decision is None and keep_on_fail:
+            failed += 1
+            continue
         grp, reason = score.group(code, decision, settings)
         conn.execute(
             "UPDATE jobs SET grp=?, review_reason=?, score_json=?, decision_json=? WHERE id=?",
@@ -197,10 +202,66 @@ def score_unscored(conn, settings, limit=MAX_SCORED_PER_RUN, matched=None):
         conn.commit()
         if grp != "unscored":
             scored += 1
-        if grp == "match" and matched is not None:
+        if grp == "match" and job["grp"] != "match" and matched is not None:
             matched.append(job["id"])
-    left = conn.execute("SELECT COUNT(*) FROM jobs WHERE grp='unscored'").fetchone()[0]
-    return scored, left
+    return scored, failed, False
+
+
+def _count_unscored(conn):
+    return conn.execute("SELECT COUNT(*) FROM jobs WHERE grp='unscored'").fetchone()[0]
+
+
+def score_unscored(conn, settings, limit=MAX_SCORED_PER_RUN, matched=None):
+    """Score up to `limit` unscored jobs. Returns (scored, unscored_left).
+
+    If `matched` is a list, the ids of jobs that became `match` are appended to it."""
+    rows = conn.execute(
+        "SELECT * FROM jobs WHERE grp='unscored' ORDER BY id LIMIT ?", (limit,)
+    ).fetchall()
+    scored, _, _ = _score_rows(conn, settings, rows, matched)
+    return scored, _count_unscored(conn)
+
+
+def score_all_unscored(conn, settings, deadline, matched):
+    """Score unscored jobs in batches until none are left or the deadline passes.
+
+    Returns (scored, unscored_left). Stops when a batch scores nothing (every call failed)."""
+    total = 0
+    while True:
+        rows = conn.execute(
+            "SELECT * FROM jobs WHERE grp='unscored' ORDER BY id LIMIT ?",
+            (MAX_SCORED_PER_RUN,),
+        ).fetchall()
+        scored, _, stopped = _score_rows(conn, settings, rows, matched, deadline=deadline)
+        total += scored
+        left = _count_unscored(conn)
+        if left == 0 or stopped or scored == 0:
+            return total, left
+
+
+def rescore(conn, settings, deadline, matched):
+    """Rescore every scored job except applied and rejected. Returns (scored, failed, left).
+
+    A failed model call leaves the row as it was. `left` counts jobs not reached by the deadline."""
+    ids = [
+        r[0] for r in conn.execute(
+            "SELECT id FROM jobs WHERE (score_json IS NOT NULL OR grp='unscored') "
+            "AND status NOT IN ('applied','rejected') ORDER BY id"
+        )
+    ]
+    scored = failed = 0
+    for i, job_id in enumerate(ids):
+        row = conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+        if row is None:
+            continue
+        s, f, stopped = _score_rows(
+            conn, settings, [row], matched, keep_on_fail=True, deadline=deadline
+        )
+        scored += s
+        failed += f
+        if stopped:
+            return scored, failed, len(ids) - i
+    return scored, failed, 0
 
 
 def _parse_args(argv):
@@ -251,6 +312,27 @@ def main(argv=None):
                     "mode": "source", "source": name, "collected": 0, "new": 0, "kept": 0,
                     "dropped": {}, "errors": errors,
                 }
+        elif args.score:
+            deadline = time.monotonic() + max(60, settings.schedule.run_timeout_min * 60 - 120)
+            matched = []
+            try:
+                if args.score == "unscored":
+                    scored, left = score_all_unscored(conn, settings, deadline, matched)
+                    summary = {
+                        "mode": "score", "scored": scored, "unscored_left": left,
+                        "new_matches": matched, "errors": errors,
+                    }
+                else:
+                    scored, failed, left = rescore(conn, settings, deadline, matched)
+                    summary = {
+                        "mode": "rescore", "scored": scored, "failed": failed, "left": left,
+                        "new_matches": matched, "errors": errors,
+                    }
+            except Exception as e:
+                log.exception("run failed")
+                errors.append(str(e))
+                summary = {"mode": "score" if args.score == "unscored" else "rescore",
+                           "new_matches": matched, "errors": errors}
         else:
             try:
                 from jobscout.s01_collect.sources import linkedin

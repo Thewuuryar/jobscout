@@ -1,7 +1,9 @@
 import json
+import time
 from pathlib import Path
 
 import httpx
+import pytest
 
 from jobscout._shared import db
 from jobscout.app import runner
@@ -190,3 +192,71 @@ def test_main_scores_and_records_summary(tmp_path, monkeypatch):
     summary = json.loads(conn.execute("SELECT summary_json FROM runs").fetchone()[0])
     assert summary["scored"] == 1 and summary["unscored_left"] == 0
     assert conn.execute("SELECT grp FROM jobs").fetchone()[0] == "match"
+
+
+def test_score_all_unscored_loops_over_batches(tmp_path, monkeypatch):
+    conn = db.connect(str(tmp_path / "t.db"))
+    for i in range(3):
+        add_unscored(conn, str(i))
+    monkeypatch.setattr(decide, "run", good)
+    monkeypatch.setattr(runner, "MAX_SCORED_PER_RUN", 2)
+    deadline = time.monotonic() + 60
+    assert runner.score_all_unscored(conn, Settings(), deadline, []) == (3, 0)
+
+
+def test_score_all_unscored_stops_when_every_call_fails(tmp_path, monkeypatch):
+    conn = db.connect(str(tmp_path / "t.db"))
+    for i in range(3):
+        add_unscored(conn, str(i))
+    monkeypatch.setattr(decide, "run", lambda *a, **kw: None)
+    monkeypatch.setattr(runner, "MAX_SCORED_PER_RUN", 2)
+    deadline = time.monotonic() + 60
+    assert runner.score_all_unscored(conn, Settings(), deadline, []) == (0, 3)
+
+
+def test_rescore_skips_applied_and_unscored_review_and_keeps_on_fail(tmp_path, monkeypatch):
+    conn = db.connect(str(tmp_path / "t.db"))
+    add_unscored(conn, "applied", grp="match", score_json="{}", status="applied")
+    add_unscored(conn, "review", grp="review", review_reason="location wording")
+    add_unscored(conn, "match", grp="match", score_json="{}", review_reason="keep me")
+    monkeypatch.setattr(decide, "run", lambda *a, **kw: None)
+    deadline = time.monotonic() + 60
+    assert runner.rescore(conn, Settings(), deadline, []) == (0, 1, 0)
+    row = conn.execute("SELECT * FROM jobs WHERE dedup_key='match'").fetchone()
+    assert row["grp"] == "match" and row["score_json"] == "{}"
+    assert row["review_reason"] == "keep me"
+    assert conn.execute("SELECT grp FROM jobs WHERE dedup_key='review'").fetchone()[0] == "review"
+
+
+def test_rescore_of_existing_match_is_not_a_new_match(tmp_path, monkeypatch):
+    conn = db.connect(str(tmp_path / "t.db"))
+    add_unscored(conn, "m", grp="match", score_json="{}")
+    add_unscored(conn, "r", grp="reach", score_json="{}")
+    monkeypatch.setattr(decide, "run", good)
+    matched = []
+    deadline = time.monotonic() + 60
+    assert runner.rescore(conn, Settings(), deadline, matched) == (2, 0, 0)
+    ids = {r["dedup_key"]: r["id"] for r in conn.execute("SELECT id, dedup_key FROM jobs")}
+    assert matched == [ids["r"]]
+
+
+def test_rescore_with_past_deadline_leaves_everything(tmp_path, monkeypatch):
+    conn = db.connect(str(tmp_path / "t.db"))
+    add_unscored(conn, "a")
+    add_unscored(conn, "b", grp="match", score_json="{}")
+    monkeypatch.setattr(decide, "run", lambda *a, **kw: pytest.fail("decide.run called"))
+    assert runner.rescore(conn, Settings(), time.monotonic() - 1, []) == (0, 0, 2)
+
+
+def test_main_score_all_writes_rescore_summary(tmp_path, monkeypatch):
+    conn = db.connect()
+    add_unscored(conn, "a", grp="reach", score_json="{}")
+    conn.close()
+    monkeypatch.setattr(decide, "run", good)
+    assert runner.main(["--score", "all"]) == 0
+    conn = db.connect()
+    row = conn.execute("SELECT status, summary_json FROM runs").fetchone()
+    summary = json.loads(row["summary_json"])
+    assert row["status"] == "ok" and summary["mode"] == "rescore"
+    assert summary["scored"] == 1 and summary["failed"] == 0 and summary["left"] == 0
+    assert len(summary["new_matches"]) == 1
