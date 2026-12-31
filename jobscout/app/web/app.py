@@ -1,4 +1,5 @@
 import copy
+import html
 import json
 import logging
 import os
@@ -162,12 +163,14 @@ def index(request: Request, grp: str | None = None):
         whitelist = {c.strip().lower() for c in cfg.companies.whitelist}
         rows.sort(key=lambda r: _sort_key(r, whitelist))
         last_run = _last_run(conn)
+        sources = runner.source_status(cfg)
     finally:
         conn.close()
     return templates.TemplateResponse(
         request,
         "jobs.html",
         {
+            "sources": sources,
             "groups": GROUPS,
             "counts": counts,
             "grp": grp,
@@ -420,8 +423,7 @@ def tailor_file(tailoring_id: int):
     return FileResponse(path, media_type="application/pdf", filename=path.name)
 
 
-@protected.post("/run", response_class=HTMLResponse)
-def run_now():
+def _start_run(args):
     global _run_thread
     conn = db.connect()
     try:
@@ -433,10 +435,39 @@ def run_now():
         if busy or (_run_thread is not None and _run_thread.is_alive()):
             return "<span>A run is already in progress.</span>"
         _run_thread = threading.Thread(
-            target=scheduler.run_child, args=(timeout,), daemon=True
+            target=scheduler.run_child, args=(timeout, args), daemon=True
         )
         _run_thread.start()
     return "<span>Run started. Reload this page in a few minutes.</span>"
+
+
+@protected.post("/run", response_class=HTMLResponse)
+def run_now():
+    return _start_run(())
+
+
+@protected.post("/run/source/{name}", response_class=HTMLResponse)
+def run_source(name: str):
+    if name not in settings.SOURCE_NAMES:
+        raise HTTPException(status_code=404, detail="no such source")
+    conn = db.connect()
+    try:
+        reason = dict(runner.source_status(settings.load_settings(conn)))[name]
+    finally:
+        conn.close()
+    if reason:
+        return f"<span>{html.escape(name)} is disabled: {html.escape(reason)}</span>"
+    return _start_run(("--source", name))
+
+
+@protected.post("/run/score", response_class=HTMLResponse)
+def run_score():
+    return _start_run(("--score", "unscored"))
+
+
+@protected.post("/run/rescore", response_class=HTMLResponse)
+def run_rescore():
+    return _start_run(("--score", "all"))
 
 
 def editor(request, title, action, text, errors=(), saved=False, env=None):

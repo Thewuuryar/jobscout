@@ -411,7 +411,7 @@ One step is one commit. Run the test command before each commit.
   Risk: none.
   Escalate if: none.
 
-- [ ] 12. Add the Sources panel and the score buttons to the jobs page
+- [x] 12. Add the Sources panel and the score buttons to the jobs page
   Files:
     - Modify: `jobscout/app/web/app.py` (`run_now`; add `_start_run`, `run_source` and `run_score`; `index` context)
     - Modify: `jobscout/app/web/templates/jobs.html` (the run area and the last-run line)

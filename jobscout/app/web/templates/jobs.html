@@ -6,16 +6,35 @@
   <button hx-post="/run" hx-target="#run-result" hx-swap="innerHTML">Run now</button>
   <span id="run-result"></span>
 </p>
+<details open>
+  <summary>Sources</summary>
+  <p>
+    {% for name, reason in sources %}
+      <button hx-post="/run/source/{{ name }}" hx-target="#run-result" hx-swap="innerHTML"{% if reason %} disabled title="{{ reason }}"{% endif %}>{{ name }}</button>{% if reason %} <small>{{ reason }}</small>{% endif %}
+    {% endfor %}
+  </p>
+  <p>
+    <button hx-post="/run/score" hx-target="#run-result" hx-swap="innerHTML">Score unscored</button>
+    <button hx-post="/run/rescore" hx-target="#run-result" hx-swap="innerHTML" hx-confirm="Rescore every job except applied and rejected? This calls the model once per job.">Rescore all</button>
+  </p>
+</details>
 <p>
   Last run:
   {% if last_run %}
-    {{ last_run.status }}, started {{ last_run.started_at }}{% if last_run.finished_at %}, finished {{ last_run.finished_at }}{% endif %}
+    {{ last_run.status }} {{ last_run.summary.get("mode", "full") if last_run.summary else "full" }}{% if last_run.summary and last_run.summary.get("source") %} ({{ last_run.summary.source }}){% endif %}, started {{ last_run.started_at }}{% if last_run.finished_at %}, finished {{ last_run.finished_at }}{% endif %}
     {% if last_run.summary %}
+      {% set mode = last_run.summary.get("mode", "full") %}
+      {% if mode == "score" %}
+        &ndash; scored {{ last_run.summary.get("scored", 0) }}, unscored left {{ last_run.summary.get("unscored_left", 0) }}
+      {% elif mode == "rescore" %}
+        &ndash; scored {{ last_run.summary.get("scored", 0) }}, failed {{ last_run.summary.get("failed", 0) }}, left {{ last_run.summary.get("left", 0) }}
+      {% else %}
       &ndash; collected {{ last_run.summary.get("collected", 0) }},
       new {{ last_run.summary.get("new", 0) }},
       kept {{ last_run.summary.get("kept", 0) }}
       {% if last_run.summary.get("dropped") %}
         (dropped: {% for reason, n in last_run.summary["dropped"].items() %}{{ reason }} {{ n }}{% if not loop.last %}, {% endif %}{% endfor %})
+      {% endif %}
       {% endif %}
       {% for e in last_run.summary.get("errors", []) %}<br>error: {{ e }}{% endfor %}
     {% endif %}
