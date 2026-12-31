@@ -157,7 +157,7 @@ Previous: [11. jobscout: LinkedIn login race, saved block pages, and account pro
   Risk: the app now starts from a new path. A compose `command:` override on ubuntu02 would still name the old one (see step 9's user check).
   Escalate if: the image import check fails, or a test relies on the string `jobscout.runner`.
 
-- [ ] 7. Add a `CONTEXT.md` contract to each package folder
+- [x] 7. Add a `CONTEXT.md` contract to each package folder
   Files:
     - Create: `jobscout/_shared/CONTEXT.md`, `jobscout/s01_collect/CONTEXT.md`, `jobscout/s02_score/CONTEXT.md`, `jobscout/s03_tailor/CONTEXT.md`, `jobscout/s04_notify/CONTEXT.md`, `jobscout/app/CONTEXT.md`
     - Create: `_tools/links.py` (copy of `/home/openchamber/.config/opencode/skills/icm-architect/scripts/links.py`, unchanged)
