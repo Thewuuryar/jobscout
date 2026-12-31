@@ -59,6 +59,8 @@ def _smoke_settings():
         if o.places:
             o.places = o.places[:1]
     settings.sources.results_per_search = 3
+    settings.sources.neogov.agencies = settings.sources.neogov.agencies[:1]
+    settings.sources.neogov.min_hours = 0  # smoke writes nothing
     return settings
 
 

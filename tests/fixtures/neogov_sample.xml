@@ -1,0 +1,48 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:joblisting="http://www.neogov.com/namespaces/JobListing">
+  <channel>
+    <title>Los Angeles County Office of Education, CA</title>
+    <link>https://www.governmentjobs.com/careers/lacoe</link>
+    <description>Job openings</description>
+    <item>
+      <guid>https://www.schooljobs.com/careers/lacoe/jobs/5589503-0</guid>
+      <link>https://www.schooljobs.com/careers/lacoe/jobs/5589503-0</link>
+      <title>Systems Engineer II</title>
+      <description>&lt;p&gt;Administers Linux servers.&lt;br&gt;Requires Ansible.&lt;/p&gt;</description>
+      <pubDate>Tue, 22 Dec 2026 23:10:17 GMT</pubDate>
+      <joblisting:jobId>5589503</joblisting:jobId>
+      <joblisting:minimumSalary>10151</joblisting:minimumSalary>
+      <joblisting:maximumSalary>12576</joblisting:maximumSalary>
+      <joblisting:salaryInterval>Month</joblisting:salaryInterval>
+      <joblisting:jobType>Promotional only</joblisting:jobType>
+      <joblisting:department>Information Technology</joblisting:department>
+      <joblisting:location>9300 Imperial Highway, Annex, Downey</joblisting:location>
+      <joblisting:employerzipcode>90242</joblisting:employerzipcode>
+    </item>
+    <item>
+      <guid>https://www.schooljobs.com/careers/lacoe/jobs/5540721-0</guid>
+      <link>https://www.schooljobs.com/careers/lacoe/jobs/5540721-0</link>
+      <title>Linux Engineer</title>
+      <description>&lt;p&gt;Runs Linux.&lt;/p&gt;</description>
+      <pubDate>Mon, 21 Dec 2026 18:00:00 GMT</pubDate>
+      <joblisting:jobId>5540721</joblisting:jobId>
+      <joblisting:minimumSalary>66.91</joblisting:minimumSalary>
+      <joblisting:maximumSalary>84.44</joblisting:maximumSalary>
+      <joblisting:salaryInterval>Hour</joblisting:salaryInterval>
+      <joblisting:jobType>Full-time</joblisting:jobType>
+      <joblisting:department>Information Technology</joblisting:department>
+      <joblisting:location>Downey</joblisting:location>
+      <joblisting:employerzipcode>90242</joblisting:employerzipcode>
+    </item>
+    <item>
+      <guid>https://www.schooljobs.com/careers/lacoe/jobs/1-0</guid>
+      <link>https://www.schooljobs.com/careers/lacoe/jobs/1-0</link>
+      <title>Pastry Chef</title>
+      <description>&lt;p&gt;Bakes.&lt;/p&gt;</description>
+      <pubDate>Mon, 21 Dec 2026 18:00:00 GMT</pubDate>
+      <joblisting:jobId>1</joblisting:jobId>
+      <joblisting:jobType>Full-time</joblisting:jobType>
+      <joblisting:location>Downey</joblisting:location>
+    </item>
+  </channel>
+</rss>

@@ -158,7 +158,7 @@ Previous: [12. jobscout: ICM restructure into numbered stage packages](12-jobsco
   Risk: `test_cli.py` patches `jobspy_src.collect` and `usajobs.collect` on the module. `source_list` reads the module attributes at call time, so the patches still apply.
   Escalate if: a test patches `cli._sources` directly and breaks.
 
-- [ ] 4. Add the shared HTTP helper and the NEOGOV source
+- [x] 4. Add the shared HTTP helper and the NEOGOV source
   Files:
     - Create: `jobscout/s01_collect/sources/_http.py`, `jobscout/s01_collect/sources/neogov.py`
     - Create: `tests/fixtures/neogov_sample.xml`
