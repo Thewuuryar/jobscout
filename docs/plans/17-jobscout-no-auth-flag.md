@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 # 17. jobscout: a testing flag that turns the web login off, with a banner on every page
 Goal: setting `JOBSCOUT_NO_AUTH=1` turns off the web login (HTTP basic auth, `APP_PASSWORD`) while the user tests, and every page shows a red banner while it is off. Without the flag, the login works exactly as it does today.
@@ -94,7 +94,7 @@ Previous: [16. jobscout: transparent scoring, a query tester, verdicts with reas
   Risk: none; plain text and code spans only, no new links.
   Escalate if: `tests/test_docs_links.py` checks CONTEXT.md content that the new text breaks.
 
-- [ ] 4. Close the plan and open the PR
+- [x] 4. Close the plan and open the PR
   Files:
     - Modify: `docs/plans/17-jobscout-no-auth-flag.md` (front matter and ticks)
     - Modify: `docs/plans/_index.md` (regenerated)
