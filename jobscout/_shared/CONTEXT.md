@@ -5,7 +5,7 @@ One job: give every stage the same settings, profile, database connection and mo
 ## Inputs
 
 Reference (every run):
-- `settings.py`: Settings and Profile models, load_settings, load_profile, save_settings, save_profile
+- `settings.py`: Settings and Profile models, load_settings, load_profile, save_settings, save_profile, Query (the `query:` block), parse_settings, with_query_block, ai_enabled, CodeOnly (the `code_only:` block), set_ai_enabled
 - `schema.sql`: the jobs, runs, kv, applied and tailorings tables
 
 Also:
@@ -24,7 +24,7 @@ Settings blocks for the public sources:
 - `sources.himalayas`: enabled.
 - `sources.remoteok`: enabled.
 
-Jobs: `jobs.collector` holds the collector name (the `runner.source_list` names) and `jobs.source` holds the site (for example `indeed`). `db._migrate` adds missing columns to older databases.
+Jobs: `jobs.collector` holds the collector name (the `runner.source_list` names) and `jobs.source` holds the site (for example `indeed`). `jobs.trace_json`, `jobs.verdict`, `jobs.verdict_reason` and `jobs.verdict_at` are added by `db._migrate`, which adds missing columns to older databases.
 
 Called by: every stage. Settings and profile YAML live in the kv table, not in the files.
 

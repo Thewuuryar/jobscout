@@ -1,3 +1,5 @@
+# false: no model calls. Jobs are grouped by code only (code_only: below) and tailoring uses the code-picked resume. The nav button changes this line.
+ai_enabled: true
 schedule:
   cron: "0 7,17 * * *"
   timezone: America/Los_Angeles
@@ -49,6 +51,12 @@ cutoffs:
   reach_min: 0.50
   reach_max_years_short: 2
   confidence_min: 0.7
+# Cutoffs and title skip-words used when AI is off. Tune them on /score/analyze (Tune code-only scoring).
+code_only:
+  match_min: 0.75
+  reach_min: 0.50
+  reach_max_years_short: 2
+  title_skip_words: []
 sources:
   jobspy_sites: [indeed]
   results_per_search: 30
@@ -107,3 +115,19 @@ linkedin:
   main_pages_per_day: 5
   mock_lookups_per_day: 40
 banned_terms: [AAP]
+# What the decision model is asked for each job. {held} is replaced by the skills you hold, {skill} by a missing skill. Test changes on /score/test before saving.
+query:
+  state_max_chars: 6000
+  fit_instructions: "How well does a candidate with these skills fit this job: {held}"
+  fit_criteria: [no fit, stretch, within reach, strong match]
+  seniority_instructions: "What seniority level is this job?"
+  seniority_criteria:
+    junior: entry level or under 3 years
+    mid: 3 to 6 years
+    senior: senior individual contributor
+    staff_principal: staff, principal or architect
+    manager: people manager
+  clearance_instructions: "The job requires a security clearance"
+  remote_instructions: "A remote worker living anywhere in the USA may apply"
+  must_have_instructions: "The posting treats {skill} as a hard requirement"
+  title_instructions: "This role is mainly systems, infrastructure, DevOps, SRE or platform engineering work"

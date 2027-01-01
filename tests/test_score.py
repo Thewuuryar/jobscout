@@ -150,3 +150,146 @@ def test_group_unscored():
     s = settings()
     code = score.code_score(job("Requirements\nLinux"), s)
     assert score.group(code, None, s) == ("unscored", None)
+
+
+def _last(code, decision, s):
+    return score.trace_group(code, decision, s)[2][-1]
+
+
+def test_trace_blockers():
+    code = score.code_score(job("Requirements\nLinux and COBOL"), settings())
+    step = _last(code, good_decision(), settings())
+    assert (step["rule"], step["outcome"]) == ("blockers", "skip")
+    assert step["detail"] == "blockers: COBOL"
+
+
+def test_trace_decision():
+    s = settings()
+    code = score.code_score(job("Requirements\nLinux"), s)
+    step = _last(code, None, s)
+    assert (step["rule"], step["outcome"]) == ("decision", "unscored")
+
+
+def test_trace_confidence():
+    s = settings()
+    code = score.code_score(job("Requirements\nLinux"), s)
+    decision = {**good_decision(), "remote_usa_ok": ans(0.9, confidence=0.4)}
+    grp, reason, steps = score.trace_group(code, decision, s)
+    assert (steps[-1]["rule"], steps[-1]["outcome"]) == ("confidence", "review")
+    assert steps[-1]["detail"] == "remote_usa_ok confidence 0.40 < 0.7"
+    assert grp == "review" and reason == "low confidence on remote_usa_ok"
+
+
+def test_trace_seniority():
+    s = settings()
+    code = score.code_score(job("Requirements\nLinux"), s)
+    step = _last(code, {**good_decision(), "seniority": ans("junior")}, s)
+    assert (step["rule"], step["outcome"]) == ("seniority", "skip")
+
+
+def test_trace_clearance():
+    s = settings()
+    code = score.code_score(job("Requirements\nLinux"), s)
+    step = _last(code, {**good_decision(), "clearance_required": ans(0.97)}, s)
+    assert (step["rule"], step["outcome"]) == ("clearance", "skip")
+    assert step["detail"] == "clearance_required 0.97 >= 0.5 and you have no clearance"
+
+
+def test_trace_remote():
+    s = settings()
+    code = score.code_score(job("Requirements\nLinux"), s)
+    step = _last(code, {**good_decision(), "remote_usa_ok": ans(0.1)}, s)
+    assert (step["rule"], step["outcome"]) == ("remote", "skip")
+    assert step["detail"] == "remote_usa_ok 0.10 < 0.5"
+
+
+def test_trace_must_have():
+    s = settings()
+    code = score.code_score(job("Requirements\nLinux, Ansible, Kubernetes, CISSP"), s)
+    step = _last(code, {**good_decision(), "must_have_1": ans(0.9)}, s)
+    assert (step["rule"], step["outcome"]) == ("must_have", "skip")
+    assert step["detail"] == "must_have_1 (CISSP, cert) 0.90 >= 0.5"
+
+
+def test_trace_title():
+    s = settings()
+    code = score.code_score(job("Requirements\nLinux"), s)
+    step = _last(code, {**good_decision(), "title_relevant": ans(0.1)}, s)
+    assert (step["rule"], step["outcome"]) == ("title", "skip")
+    assert step["detail"] == "title_relevant 0.10 < 0.5"
+
+
+def test_trace_match_passes_every_earlier_rule():
+    s = settings()
+    code = score.code_score(job("Requirements\nLinux, Ansible, Kubernetes"), s)
+    steps = score.trace_group(code, good_decision(), s)[2]
+    assert [x["outcome"] for x in steps[:-1]] == ["pass"] * (len(steps) - 1)
+    assert (steps[-1]["rule"], steps[-1]["outcome"]) == ("match", "match")
+    assert steps[-1]["detail"] == "coverage 100% >= 75% and title exact"
+
+
+def test_trace_reach():
+    s = settings()
+    code = score.code_score(
+        job("Requirements\nLinux, Ansible, Terraform", title="Cloud Systems Engineer"), s
+    )
+    steps = score.trace_group(code, good_decision(), s)[2]
+    assert (steps[-1]["rule"], steps[-1]["outcome"]) == ("reach", "reach")
+    assert steps[-2]["rule"] == "match" and steps[-2]["outcome"] == "pass"
+
+
+def test_trace_fallthrough_low_coverage_and_years_short():
+    s = settings()
+    code = score.code_score(job("Requirements\nLinux, Terraform, CISSP"), s)
+    steps = score.trace_group(code, good_decision(), s)[2]
+    assert steps[-2]["rule"] == "reach" and steps[-2]["detail"] == "coverage 33% < 50%"
+    assert (steps[-1]["rule"], steps[-1]["outcome"]) == ("fallthrough", "skip")
+    text = "Requirements\nLinux, Ansible, Terraform\n15+ years of experience"
+    code = score.code_score(job(text, title="Cloud Systems Engineer"), s)
+    steps = score.trace_group(code, good_decision(), s)[2]
+    assert steps[-2]["detail"] == "years short 5 > 2"
+
+
+def test_trace_group_agrees_with_group():
+    s = settings()
+    cloud = "Cloud Systems Engineer"
+    cases = [
+        (job("Requirements\nLinux and COBOL"), good_decision(), s),
+        (job("Linux, Ansible. Active TS/SCI required."), good_decision(), s),
+        (job("Requirements\nLinux, Ansible, Kubernetes"), good_decision(), s),
+        (job("Requirements\nLinux, Ansible, Terraform", title=cloud), good_decision(), s),
+        (
+            job("Requirements\nLinux, Ansible, Terraform\n15+ years of experience", title=cloud),
+            good_decision(),
+            s,
+        ),
+        (job("Requirements\nLinux, Terraform, CISSP"), good_decision(), s),
+        (job("Requirements\nLinux"), {**good_decision(), "seniority": ans("junior")}, s),
+        (job("Requirements\nLinux"), {**good_decision(), "clearance_required": ans(0.9)}, s),
+        (
+            job("Requirements\nLinux"),
+            {**good_decision(), "clearance_required": ans(0.9)},
+            settings(has_clearance=True),
+        ),
+        (job("Requirements\nLinux"), {**good_decision(), "remote_usa_ok": ans(0.1)}, s),
+        (job("Requirements\nLinux"), {**good_decision(), "title_relevant": ans(0.1)}, s),
+        (
+            job("Requirements\nLinux, Ansible, Kubernetes, CISSP"),
+            {**good_decision(), "must_have_1": ans(0.9)},
+            s,
+        ),
+        (
+            job("Requirements\nLinux, Ansible, Kubernetes, CISSP"),
+            {**good_decision(), "must_have_1": ans(0.1)},
+            s,
+        ),
+        (
+            job("Requirements\nLinux"),
+            {**good_decision(), "remote_usa_ok": ans(0.9, confidence=0.4)},
+            s,
+        ),
+        (job("Requirements\nLinux"), None, s),
+    ]
+    for j, decision, st in cases:
+        code = score.code_score(j, st)
+        assert score.trace_group(code, decision, st)[:2] == score.group(code, decision, st)

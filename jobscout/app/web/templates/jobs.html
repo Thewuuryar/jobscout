@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Jobs{% endblock %}
 {% block content %}
+{% set ai = ai_on() %}
 <h1>Jobs</h1>
 <p>
   <button hx-post="/run" hx-target="#run-result" hx-swap="innerHTML">Run now</button>
@@ -15,7 +16,8 @@
   </p>
   <p>
     <button hx-post="/run/score" hx-target="#run-result" hx-swap="innerHTML">Score unscored</button>
-    <button hx-post="/run/rescore" hx-target="#run-result" hx-swap="innerHTML" hx-confirm="Rescore every job except applied and rejected? This calls the model once per job.">Rescore all</button>
+    <button hx-post="/run/rescore" hx-target="#run-result" hx-swap="innerHTML" hx-confirm="{% if ai %}Rescore every job except applied and rejected? This calls the model once per job.{% else %}Regroup every job except applied and rejected by code only? No model calls.{% endif %}">Rescore all</button>
+    {% if not ai %}<small>AI is off: scoring is code only.</small>{% endif %}
   </p>
 </details>
 <p>
@@ -56,9 +58,12 @@
     {% if not loop.last %} | {% endif %}
   {% endfor %}
 </p>
+{% if scored is not none %}<p>Scored {{ scored }} selected jobs{% if failed %}; {{ failed }} model calls failed and those jobs were left as they were{% endif %}.</p>{% endif %}
+<form id="score-selected" method="post" action="/jobs/score-selected"><input type="hidden" name="grp" value="{{ grp }}"><button name="mode" value="code">Score selected with code</button> <button name="mode" value="ai"{% if not ai %} disabled title="AI is off"{% endif %}>Score selected with AI</button> <small>Code: instant, keeps the stored AI answers. AI: one model call per job, at most 20.</small></form>
 <table id="jobs">
   <thead>
     <tr>
+      <th><input type="checkbox" title="Select all" onclick="document.querySelectorAll('input[name=ids]').forEach(function (c) { c.checked = this.checked; }, this)"></th>
       <th data-sort="text" style="cursor:pointer">Title</th>
       <th data-sort="text" style="cursor:pointer">Company</th>
       <th data-sort="text" style="cursor:pointer">Location</th>
@@ -72,7 +77,7 @@
   </thead>
   <tbody>
     {% for j in jobs %}{% include "_job_row.html" %}{% else %}
-    <tr><td colspan="9">No jobs in this group.</td></tr>
+    <tr><td colspan="10">No jobs in this group.</td></tr>
     {% endfor %}
   </tbody>
 </table>

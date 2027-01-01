@@ -8,7 +8,7 @@ import pytest
 from jobscout._shared import db
 from jobscout.app import runner
 from jobscout.s02_score import decide, score
-from jobscout._shared.settings import Settings, Skill
+from jobscout._shared.settings import Query, Settings, Skill
 
 FIXTURE = Path(__file__).parent / "fixtures" / "systemone_response.json"
 
@@ -119,6 +119,90 @@ def test_build_questions_conditional():
     remote = job(remote_type="remote", title="Wizard")
     q = decide.build_questions(remote, score.code_score(remote, s))
     assert "remote_usa_ok" in q and "title_relevant" in q
+
+
+EXPECTED_QUESTIONS = {
+    "fit": {
+        "type": "score",
+        "instructions": "How well does a candidate with these skills fit this job: Ansible, Linux",
+        "criteria": ["no fit", "stretch", "within reach", "strong match"],
+    },
+    "seniority": {
+        "type": "choice",
+        "instructions": "What seniority level is this job?",
+        "criteria": {
+            "junior": "entry level or under 3 years",
+            "mid": "3 to 6 years",
+            "senior": "senior individual contributor",
+            "staff_principal": "staff, principal or architect",
+            "manager": "people manager",
+        },
+    },
+    "clearance_required": {
+        "type": "noul",
+        "instructions": "The job requires a security clearance",
+    },
+    "remote_usa_ok": {
+        "type": "noul",
+        "instructions": "A remote worker living anywhere in the USA may apply",
+    },
+    "must_have_1": {
+        "type": "noul",
+        "instructions": "The posting treats Docker as a hard requirement",
+    },
+    "must_have_2": {
+        "type": "noul",
+        "instructions": "The posting treats Packer as a hard requirement",
+    },
+    "must_have_3": {
+        "type": "noul",
+        "instructions": "The posting treats Terraform as a hard requirement",
+    },
+    "title_relevant": {
+        "type": "noul",
+        "instructions": "This role is mainly systems, infrastructure, DevOps, SRE "
+        "or platform engineering work",
+    },
+}
+
+
+def test_build_questions_unchanged():
+    remote = job(remote_type="remote", title="Wizard")
+    s = settings()
+    assert decide.build_questions(remote, score.code_score(remote, s)) == EXPECTED_QUESTIONS
+
+
+def test_build_questions_uses_query():
+    remote = job(remote_type="remote", title="Wizard")
+    s = settings()
+    query = Query(
+        fit_instructions="Fit? {held} {x}", fit_criteria=["no", "yes"],
+        title_instructions="Is it ops?",
+    )
+    q = decide.build_questions(remote, score.code_score(remote, s), query)
+    assert q["fit"]["instructions"] == "Fit? Ansible, Linux {x}"
+    assert q["fit"]["criteria"] == ["no", "yes"]
+    assert q["title_relevant"]["instructions"] == "Is it ops?"
+    assert q["clearance_required"] == EXPECTED_QUESTIONS["clearance_required"]
+
+
+def test_build_state_uses_query_limit():
+    long = job(description="y" * 7000)
+    assert len(decide.build_state(long, Query(state_max_chars=500))) == 500
+
+
+def test_run_sends_settings_query(monkeypatch):
+    monkeypatch.setenv("LITELLM_BASE_URL", "http://litellm.test")
+    seen = {}
+
+    def handler(request):
+        seen["body"] = json.loads(request.content)
+        return ok_handler(request)
+
+    s = Settings(query=Query(clearance_instructions="CLR?"))
+    j = job()
+    assert decide.run(j, score.code_score(j, s), s, client(handler)) is not None
+    assert seen["body"]["questions"]["clearance_required"]["instructions"] == "CLR?"
 
 
 def test_build_state_truncates_and_prefers_required():

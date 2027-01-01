@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ j.title }}{% endblock %}
 {% block content %}
+{% set ai = ai_on() %}
 <p><a href="/?grp={{ j.grp or 'unscored' }}">&larr; Back to jobs</a></p>
 <h1>{{ j.title }}</h1>
 <p>
@@ -19,16 +20,30 @@
   </select>
 </p>
 
+<h2>Your verdict</h2>
+{% if j.verdict %}
+<p><strong>{{ "Rejected" if j.verdict == "reject" else "Marked as match" }}</strong> on {{ j.verdict_at }}: {{ j.verdict_reason }}</p>
+<form method="post" action="/jobs/{{ j.id }}/verdict/clear">
+  <button type="submit">Clear verdict</button>
+</form>
+{% endif %}
+<form method="post" action="/jobs/{{ j.id }}/verdict">
+  <textarea name="reason" rows="3" cols="80" required placeholder="Why? For example: needs on-call every week; title fits but it is a Windows shop">{{ j.verdict_reason or "" }}</textarea><br>
+  <button name="verdict" value="reject">Reject</button>
+  <button name="verdict" value="match">Mark as match</button>
+</form>
+<p><small>Moves the job to skip or match. Rescore all leaves it there. Analyze scoring uses your reason.</small></p>
+<p><a href="/score/analyze">Analyze scoring</a></p>
+
 <p><a href="/jobs/{{ j.id }}/tailor" role="button">Tailor</a></p>
 
 {% if error %}<p style="color:#b00"><strong>Ask LLM failed:</strong> {{ error }}</p>{% endif %}
 
 {% if j.review_reason %}<p>Review reason: {{ j.review_reason }}</p>{% endif %}
-{% if j.grp == "review" %}
 <form method="post" action="/jobs/{{ j.id }}/ask">
-  <button type="submit">Ask LLM</button>
+  <button type="submit"{% if not ai %} disabled title="AI is off"{% endif %}>Ask the model</button>
 </form>
-{% endif %}
+<small>One call to the escalation model; it re-answers the questions and regroups the job unless you gave a verdict.</small>
 {% if j.llm_note %}<p>LLM note: {{ j.llm_note }}</p>{% endif %}
 
 <h2>Code score</h2>
@@ -55,6 +70,42 @@
 </table>
 {% else %}
 <p>No decision answers.</p>
+{% endif %}
+
+<h2>How it was scored</h2>
+{% if trace %}
+{% if trace.recomputed %}<p>Recomputed with the current settings; this job was scored before traces were stored.</p>
+{% else %}<p>Scored at {{ trace.scored_at }}</p>{% endif %}
+{% if j.verdict %}<p>Your verdict overrides this group.</p>{% endif %}
+{% if trace.mode == "code" %}<p>Grouped by code only.</p>{% endif %}
+<table>
+  <thead><tr><th>Rule</th><th>Outcome</th><th>Detail</th></tr></thead>
+  <tbody>
+    {% for s in trace.steps %}
+    {% if loop.last %}<tr><td><strong>{{ s.rule }}</strong></td><td><strong>{{ s.outcome }}</strong></td><td><strong>{{ s.detail }}</strong></td></tr>
+    {% else %}<tr><td>{{ s.rule }}</td><td>{{ s.outcome }}</td><td>{{ s.detail }}</td></tr>{% endif %}
+    {% endfor %}
+  </tbody>
+</table>
+{% if trace.other %}<p>Other mode: {{ trace.other }}</p>{% endif %}
+{% if trace.call %}
+<details>
+  <summary>Query sent ({{ trace.call.kind }}, model {{ trace.call.model }})</summary>
+  {% if trace.call.kind == "decision" %}
+  <pre style="white-space:pre-wrap">{{ trace.call.state }}</pre>
+  <pre>{{ trace.call.questions_text }}</pre>
+  {% elif trace.call.kind == "escalation" %}
+  <pre style="white-space:pre-wrap">{{ trace.call.messages_text }}</pre>
+  {% endif %}
+</details>
+<details open>
+  <summary>Model output</summary>
+  <pre>{{ trace.call.raw_text }}</pre>
+</details>
+{% if trace.call.error %}<p style="color:#b00">Call failed: {{ trace.call.error }}</p>{% endif %}
+{% endif %}
+{% else %}
+<p>No score trace.</p>
 {% endif %}
 
 <h2>Posting</h2>

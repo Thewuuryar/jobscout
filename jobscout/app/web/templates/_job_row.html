@@ -1,4 +1,5 @@
 <tr id="job-{{ j.id }}">
+  <td><input type="checkbox" name="ids" value="{{ j.id }}" form="score-selected"></td>
   <td><a href="/jobs/{{ j.id }}">{{ j.title }}</a></td>
   <td>{{ j.company }}</td>
   <td>{{ j.location or "" }}</td>

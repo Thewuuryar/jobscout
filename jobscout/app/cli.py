@@ -234,10 +234,27 @@ def _model_error(e):
     return 1
 
 
+def _ai_enabled(conn):
+    """True when AI is on. When off, close conn and print the error.
+
+    Reads the stored settings without writing; no stored settings means the default (on)."""
+    row = conn.execute("SELECT value FROM kv WHERE key='settings_yaml'").fetchone()
+    if row is None or Settings.model_validate(yaml.safe_load(row["value"])).ai_enabled:
+        return True
+    conn.close()
+    print(
+        "error: AI is off (ai_enabled: false in settings). Turn it on in the web nav first.",
+        file=sys.stderr,
+    )
+    return False
+
+
 def seed_skills(args):
     from jobscout.s03_tailor import tailor
 
     conn = db.connect()
+    if not _ai_enabled(conn):
+        return 1
     try:
         text, errors = tailor.seed_skills(conn, args.jobs)
     except openai.APIError as e:
@@ -271,6 +288,8 @@ def import_profile(args):
         return 1
     files = {p.name: _read_source(p) for p in paths}
     conn = db.connect()
+    if not _ai_enabled(conn):
+        return 1
     try:
         text, errors = tailor.import_profile(conn, files)
     except openai.APIError as e:

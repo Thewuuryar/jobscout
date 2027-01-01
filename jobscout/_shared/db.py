@@ -8,14 +8,16 @@ SCHEMA = Path(__file__).with_name("schema.sql")
 def _migrate(conn):
     """Add columns that older databases lack. Runs on every connect; a no-op once done."""
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(jobs)")}
-    if "collector" in cols:
-        return
-    conn.execute("ALTER TABLE jobs ADD COLUMN collector TEXT")
-    conn.execute(
-        "UPDATE jobs SET collector = CASE WHEN source IN "
-        "('usajobs','neogov','edjoin','higheredjobs','linkedin_main') "
-        "THEN source ELSE 'jobspy' END WHERE collector IS NULL"
-    )
+    if "collector" not in cols:
+        conn.execute("ALTER TABLE jobs ADD COLUMN collector TEXT")
+        conn.execute(
+            "UPDATE jobs SET collector = CASE WHEN source IN "
+            "('usajobs','neogov','edjoin','higheredjobs','linkedin_main') "
+            "THEN source ELSE 'jobspy' END WHERE collector IS NULL"
+        )
+    for col in ("trace_json", "verdict", "verdict_reason", "verdict_at"):
+        if col not in cols:
+            conn.execute(f"ALTER TABLE jobs ADD COLUMN {col} TEXT")
     conn.commit()
 
 

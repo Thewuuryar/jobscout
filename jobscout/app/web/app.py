@@ -3,6 +3,7 @@ import html
 import json
 import logging
 import os
+import re
 import secrets
 import subprocess
 import threading
@@ -20,7 +21,7 @@ from fastapi.templating import Jinja2Templates
 from jobscout.app import runner, scheduler
 from jobscout.s03_tailor import factcheck, render, tailor
 from jobscout.s04_notify import telegram
-from jobscout.s02_score import decide, score
+from jobscout.s02_score import analyze, decide, score, tester
 from jobscout._shared import db, settings
 from jobscout.s01_collect import normalize
 from jobscout.s01_collect.sources import linkedin
@@ -30,6 +31,22 @@ log = logging.getLogger(__name__)
 templates = Jinja2Templates(directory=Path(__file__).with_name("templates"))
 # base.html calls this on every page; it returns [] when the DB is unavailable.
 templates.env.globals["linkedin_banner"] = linkedin.banner
+
+
+def _ai_on():
+    """Whether AI is on, for the nav and pages; True when settings can't be read."""
+    try:
+        conn = db.connect()
+        try:
+            return settings.load_settings(conn).ai_enabled
+        finally:
+            conn.close()
+    except Exception:
+        log.exception("could not read ai_enabled")
+        return True
+
+
+templates.env.globals["ai_on"] = _ai_on
 
 basic = HTTPBasic(auto_error=False)
 
@@ -72,6 +89,8 @@ GROUPS = ["match", "reach", "review", "unscored", "skip"]
 STATUSES = [
     "new", "shortlisted", "tailored", "applied", "interview", "rejected", "ghosted", "skipped",
 ]
+
+MAX_AI_SELECTED = 20
 
 _run_lock = threading.Lock()
 _run_thread = None
@@ -187,7 +206,10 @@ def _last_run(conn):
 
 
 @protected.get("/", response_class=HTMLResponse)
-def index(request: Request, grp: str | None = None, source: str | None = None):
+def index(
+    request: Request, grp: str | None = None, source: str | None = None,
+    scored: int | None = None, failed: int = 0,
+):
     conn = db.connect()
     try:
         cfg = settings.load_settings(conn)
@@ -231,8 +253,36 @@ def index(request: Request, grp: str | None = None, source: str | None = None):
             "collectors": collectors,
             "jobs": [_view(r) for r in rows],
             "last_run": last_run,
+            "scored": scored,
+            "failed": failed,
         },
     )
+
+
+@protected.post("/jobs/score-selected")
+def score_selected(
+    ids: list[int] = Form([]), mode: str = Form(""), grp: str = Form("")
+):
+    if mode not in ("code", "ai"):
+        raise HTTPException(status_code=400, detail="invalid mode")
+    if not ids:
+        raise HTTPException(status_code=400, detail="no jobs selected")
+    conn = db.connect()
+    try:
+        cfg = settings.load_settings(conn)
+        if mode == "ai":
+            if not cfg.ai_enabled:
+                raise HTTPException(status_code=403, detail="AI is off")
+            if len(ids) > MAX_AI_SELECTED:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"at most {MAX_AI_SELECTED} jobs at a time with AI",
+                )
+        scored, failed = runner.score_selected(conn, cfg, ids, mode == "ai")
+    finally:
+        conn.close()
+    query = (f"grp={grp}&" if grp in GROUPS else "") + f"scored={scored}&failed={failed}"
+    return RedirectResponse(f"/?{query}", status_code=303)
 
 
 @protected.post("/jobs/{job_id}/status", response_class=HTMLResponse)
@@ -263,12 +313,78 @@ def _loads(text):
         return None
 
 
+def _pretty_call(call):
+    if not call:
+        return None
+    raw = call.get("raw")
+    messages = call.get("messages") or []
+    return {
+        **call,
+        "questions_text": json.dumps(call.get("questions"), indent=2),
+        "raw_text": raw if isinstance(raw, str) else json.dumps(raw, indent=2),
+        "messages_text": "\n\n".join(
+            "[" + m.get("role", "") + "]\n" + m.get("content", "") for m in messages
+        )
+        if call.get("kind") == "escalation"
+        else "",
+    }
+
+
+def _trace(row):
+    """The scoring trace for the detail page, or None when the job has no score."""
+    stored = _loads(row["trace_json"])
+    code = _loads(row["score_json"])
+    decision = _loads(row["decision_json"])
+    trace = None
+    if stored:
+        trace = {
+            "steps": stored["steps"],
+            "call": _pretty_call(stored.get("call")),
+            "scored_at": stored.get("scored_at"),
+            "recomputed": False,
+            "mode": stored.get("mode", "ai"),
+        }
+    if not code:
+        return trace
+    try:
+        conn = db.connect()
+        try:
+            cfg = settings.load_settings(conn)
+        finally:
+            conn.close()
+        if trace is None:
+            trace = {
+                "steps": score.trace_group(code, decision, cfg)[2],
+                "call": None,
+                "scored_at": None,
+                "recomputed": True,
+                "mode": "ai",
+            }
+        if trace["mode"] == "code":
+            trace["other"] = (
+                "AI rules give " + score.trace_group(code, decision, cfg)[0]
+                if decision
+                else "not scored by AI yet"
+            )
+        else:
+            grp = score.trace_group_code(code, cfg, row["title"])[0]
+            trace["other"] = f"code only gives {grp}"
+    except Exception:
+        log.exception("trace failed for job %s", row["id"])
+        if trace and trace["recomputed"]:
+            trace = None
+    return trace
+
+
 def _detail(request, row, error=None):
     view = _view(row)
     view["description"] = row["description"] or ""
     view["grp"] = row["grp"]
     view["review_reason"] = row["review_reason"]
     view["llm_note"] = row["llm_note"]
+    view["verdict"] = row["verdict"]
+    view["verdict_reason"] = row["verdict_reason"]
+    view["verdict_at"] = row["verdict_at"]
     return templates.TemplateResponse(
         request,
         "job_detail.html",
@@ -276,6 +392,7 @@ def _detail(request, row, error=None):
             "j": view,
             "code": _loads(row["score_json"]),
             "decision": _loads(row["decision_json"]),
+            "trace": _trace(row),
             "error": error,
         },
         status_code=502 if error else 200,
@@ -301,20 +418,76 @@ def job_ask(request: Request, job_id: int):
         row = conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="no such job")
-        if row["grp"] != "review":
-            raise HTTPException(status_code=400, detail="job is not in review")
         cfg = settings.load_settings(conn)
+        if not cfg.ai_enabled:
+            raise HTTPException(status_code=403, detail="AI is off")
         job = dict(row)
         code = _loads(row["score_json"]) or score.code_score(job, cfg)
+        call = {}
         try:
-            decision, note = decide.escalate(job, code, cfg)
+            decision, note = decide.escalate(job, code, cfg, trace=call)
         except decide.EscalationError as e:
             return _detail(request, row, error=str(e))
-        grp, reason = score.group(code, decision, cfg)
+        grp, reason, steps = score.trace_group(code, decision, cfg)
+        if row["verdict"]:
+            grp, reason = row["grp"], row["review_reason"]
         conn.execute(
             "UPDATE jobs SET grp=?, review_reason=?, score_json=?, decision_json=?, "
-            "llm_note=? WHERE id=?",
-            (grp, reason, json.dumps(code), json.dumps(decision), note, job_id),
+            "llm_note=?, trace_json=? WHERE id=?",
+            (
+                grp, reason, json.dumps(code), json.dumps(decision), note,
+                score.trace_json(steps, call), job_id,
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return RedirectResponse(f"/jobs/{job_id}", status_code=303)
+
+
+@protected.post("/jobs/{job_id}/verdict")
+def job_verdict(job_id: int, verdict: str = Form(""), reason: str = Form("")):
+    if verdict not in ("reject", "match"):
+        raise HTTPException(status_code=400, detail="invalid verdict")
+    reason = reason.strip()
+    if not reason:
+        raise HTTPException(status_code=400, detail="a reason is required")
+    conn = db.connect()
+    try:
+        row = conn.execute("SELECT id FROM jobs WHERE id=?", (job_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="no such job")
+        conn.execute(
+            "UPDATE jobs SET verdict=?, verdict_reason=?, verdict_at=?, grp=?, "
+            "review_reason=NULL WHERE id=?",
+            (
+                verdict, reason, datetime.now(timezone.utc).isoformat(),
+                "skip" if verdict == "reject" else "match", job_id,
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return RedirectResponse(f"/jobs/{job_id}", status_code=303)
+
+
+@protected.post("/jobs/{job_id}/verdict/clear")
+def job_verdict_clear(job_id: int):
+    conn = db.connect()
+    try:
+        row = conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="no such job")
+        cfg = settings.load_settings(conn)
+        code = _loads(row["score_json"])
+        if code:
+            grp, reason, _ = score.trace_group(code, _loads(row["decision_json"]), cfg)
+        else:
+            grp, reason = "unscored", None
+        conn.execute(
+            "UPDATE jobs SET verdict=NULL, verdict_reason=NULL, verdict_at=NULL, "
+            "grp=?, review_reason=? WHERE id=?",
+            (grp, reason, job_id),
         )
         conn.commit()
     finally:
@@ -381,6 +554,11 @@ def tailor_rewrite(request: Request, job_id: int, cover_letter: str = Form("")):
     conn = db.connect()
     try:
         row, profile, cfg, resume = _tailor_base(conn, job_id)
+        if not cfg.ai_enabled:
+            return _tailor_page(
+                request, conn, job_id,
+                error="AI is off: use Approve as is (no LLM), or turn AI on", status=403,
+            )
         try:
             draft = tailor.rewrite(
                 dict(row), resume, profile, cfg, bool(cover_letter), conn=conn
@@ -569,6 +747,19 @@ def settings_post(request: Request, text: str = Form("")):
     )
 
 
+@protected.post("/ai")
+def ai_switch(on: str = Form(""), next: str = Form("/")):
+    conn = db.connect()
+    try:
+        errors = settings.set_ai_enabled(conn, bool(on))
+    finally:
+        conn.close()
+    if errors:
+        raise HTTPException(status_code=400, detail="; ".join(errors))
+    target = next if next.startswith("/") and not next.startswith("//") else "/"
+    return RedirectResponse(target, status_code=303)
+
+
 @protected.get("/profile", response_class=HTMLResponse)
 def profile_get(request: Request):
     conn = db.connect()
@@ -587,6 +778,191 @@ def profile_post(request: Request, text: str = Form("")):
     finally:
         conn.close()
     return editor(request, "Profile", "/profile", text, errors, saved=not errors)
+
+
+def _score_test_page(request, text, results=None, summary=None, errors=(), saved=False,
+                     form=None, ai=True):
+    form = form or {
+        "job_ids": "", "grp": "", "marked": False, "limit": 5, "call_model": False,
+        "mode": "ai" if ai else "code",
+    }
+    return templates.TemplateResponse(
+        request,
+        "score_test.html",
+        {
+            "text": text,
+            "results": results,
+            "summary": summary,
+            "errors": list(errors),
+            "saved": saved,
+            "form": form,
+            "groups": GROUPS,
+            "ai": ai,
+        },
+    )
+
+
+@protected.get("/score/test", response_class=HTMLResponse)
+def score_test_get(request: Request):
+    conn = db.connect()
+    try:
+        text = settings.with_query_block(settings.settings_text(conn))
+        ai = settings.load_settings(conn).ai_enabled
+    finally:
+        conn.close()
+    return _score_test_page(request, text, ai=ai)
+
+
+@protected.post("/score/test", response_class=HTMLResponse)
+def score_test_post(
+    request: Request,
+    text: str = Form(""),
+    job_ids: str = Form(""),
+    grp: str = Form(""),
+    marked: str = Form(""),
+    limit: int = Form(5),
+    call_model: str = Form(""),
+    mode: str = Form(""),
+    action: str = Form("run"),
+):
+    if action not in ("prefill", "run", "save"):
+        raise HTTPException(status_code=400, detail="unknown action")
+    if mode not in ("", "ai", "code"):
+        raise HTTPException(status_code=400, detail="unknown mode")
+    conn = db.connect()
+    try:
+        ai = settings.load_settings(conn).ai_enabled
+        mode = mode or ("ai" if ai else "code")
+        form = {
+            "job_ids": job_ids, "grp": grp, "marked": bool(marked), "limit": limit,
+            "call_model": bool(call_model), "mode": mode,
+        }
+        results = summary = None
+        saved = False
+        cfg, errors = settings.parse_settings(text)
+        if action == "prefill":
+            errors = []
+        elif errors:
+            pass
+        elif action == "save":
+            errors = settings.save_settings(conn, text)
+            if not errors:
+                try:
+                    scheduler.reschedule(settings.load_settings(conn))
+                except Exception as e:  # e.g. a bad cron string
+                    log.exception("reschedule failed")
+                    errors = [f"schedule: {e}"]
+            saved = not errors
+        elif call_model and not ai:
+            errors = ["AI is off: untick Call the model"]
+        else:
+            ids = [int(n) for n in re.findall(r"\d+", job_ids)]
+            jobs = tester.pick_jobs(conn, ids or None, grp or None, bool(marked), limit)
+            if not jobs:
+                errors = ["no jobs to test"]
+            else:
+                results = tester.run_test(jobs, cfg, call_model=bool(call_model), mode=mode)
+                for r in results:
+                    r["call"] = _pretty_call(r["call"])
+                summary = tester.summary(results)
+    finally:
+        conn.close()
+    return _score_test_page(
+        request, text, results, summary, errors, saved, form, ai
+    )
+
+
+SOURCE_LABELS = {
+    "verdict": "Your verdicts",
+    "label": "Labels",
+    "status": "Status changes",
+    "ai": "AI groups",
+}
+
+
+def _analyze_page(request, mode, ai_signal, analysis=None, advice=None, llm_error=None):
+    return templates.TemplateResponse(
+        request,
+        "score_analyze.html",
+        {
+            "mode": mode,
+            "ai_signal": ai_signal,
+            "analysis": analysis,
+            "advice": advice,
+            "llm_error": llm_error,
+        },
+    )
+
+
+@protected.get("/score/analyze", response_class=HTMLResponse)
+def score_analyze_get(request: Request):
+    conn = db.connect()
+    try:
+        ai = settings.load_settings(conn).ai_enabled
+    finally:
+        conn.close()
+    return _analyze_page(request, "ai" if ai else "code", False)
+
+
+@protected.post("/score/analyze", response_class=HTMLResponse)
+def score_analyze_post(
+    request: Request,
+    llm: str = Form(""),
+    mode: str = Form(""),
+    ai_signal: str = Form(""),
+):
+    if mode not in ("", "ai", "code"):
+        raise HTTPException(status_code=400, detail="unknown mode")
+    conn = db.connect()
+    try:
+        cfg = settings.load_settings(conn)
+        text = settings.with_query_block(settings.settings_text(conn))
+        mode = mode or ("ai" if cfg.ai_enabled else "code")
+        use_signal = bool(ai_signal) and mode == "code"
+        items = analyze.collect_items(conn, settings=cfg, ai_signal=use_signal)
+    finally:
+        conn.close()
+    if not items:
+        empty = (
+            "No verdicts, labels or moved jobs with a stored score yet. "
+            "Reject or mark jobs as match on their pages first"
+        )
+        if mode == "code":
+            empty += " or tick Also learn from the AI's groups"
+        analysis = {"empty": empty + "."}
+        return _analyze_page(request, mode, bool(ai_signal), analysis)
+    evaluation = analyze.evaluate(items, cfg, mode)
+    suggestions = []
+    for s in analyze.suggest(items, cfg, mode):
+        s["settings_text"], errs = analyze.apply_change(text, s["path"], s["proposed"])
+        if not errs:
+            suggestions.append(s)
+    by_source = evaluation["by_source"]
+    analysis = {
+        "empty": None,
+        "total": evaluation["total"],
+        "correct": evaluation["correct"],
+        "verdicts": by_source.get("verdict", {}).get("total", 0),
+        "labels": by_source.get("label", {}).get("total", 0),
+        "statuses": by_source.get("status", {}).get("total", 0),
+        "by_source": [
+            (SOURCE_LABELS.get(k, k), v["correct"], v["total"]) for k, v in by_source.items()
+        ],
+        "mismatches": [r for r in evaluation["rows"] if not r["ok"]],
+        "by_rule": evaluation["by_rule"],
+        "hints": analyze.hints(evaluation, mode),
+        "suggestions": suggestions,
+    }
+    advice = error = None
+    if llm:
+        if not cfg.ai_enabled:
+            error = "AI is off"
+        else:
+            try:
+                advice = analyze.ask_llm(items, evaluation, suggestions, cfg, text, mode=mode)
+            except analyze.AnalyzeError as e:
+                error = str(e)
+    return _analyze_page(request, mode, bool(ai_signal), analysis, advice, error)
 
 
 @protected.get("/profile/export")

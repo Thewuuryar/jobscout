@@ -1,6 +1,7 @@
 import json
 from types import SimpleNamespace
 
+import pytest
 import yaml
 from fastapi.testclient import TestClient
 
@@ -60,7 +61,7 @@ def test_detail_page_and_404(monkeypatch, tmp_path):
     assert client.get(f"/jobs/{job_id}").status_code == 401
     r = client.get(f"/jobs/{job_id}", auth=AUTH)
     assert r.status_code == 200
-    assert "Systems Engineer" in r.text and "Ask LLM" in r.text
+    assert "Systems Engineer" in r.text and "Ask the model" in r.text
     assert "low confidence on fit" in r.text and "Requirements" in r.text
     assert client.get("/jobs/999", auth=AUTH).status_code == 404
     assert client.post("/jobs/999/ask", auth=AUTH).status_code == 404
@@ -117,3 +118,55 @@ def test_ask_retries_once_then_succeeds_and_api_error(monkeypatch, tmp_path):
     monkeypatch.setattr(llm, "chat_client", lambda: fake)
     r = client.post(f"/jobs/{job2}/ask", auth=AUTH, follow_redirects=False)
     assert r.status_code == 502 and "boom" in r.text and len(fake.calls) == 1
+
+
+def test_ask_refused_when_ai_off(monkeypatch, tmp_path):
+    conn = setup_env(monkeypatch, tmp_path)
+    job_id, _ = review_job(conn)
+    assert not settings.set_ai_enabled(conn, False)
+    monkeypatch.setattr(llm, "chat_client", lambda: pytest.fail("model called"))
+    r = TestClient(app).post(f"/jobs/{job_id}/ask", auth=AUTH, follow_redirects=False)
+    assert r.status_code == 403
+
+
+def test_ask_on_match_job_regroups(monkeypatch, tmp_path):
+    conn = setup_env(monkeypatch, tmp_path)
+    job_id, code = review_job(conn)
+    conn.execute("UPDATE jobs SET grp='match' WHERE id=?", (job_id,))
+    conn.commit()
+    fake = FakeClient(json.dumps(GOOD))
+    monkeypatch.setattr(llm, "chat_client", lambda: fake)
+    r = TestClient(app).post(f"/jobs/{job_id}/ask", auth=AUTH, follow_redirects=False)
+    assert r.status_code == 303 and len(fake.calls) == 1
+
+
+def test_ask_keeps_verdict_group(monkeypatch, tmp_path):
+    conn = setup_env(monkeypatch, tmp_path)
+    job_id, _ = review_job(conn)
+    conn.execute(
+        "UPDATE jobs SET grp='skip', verdict='reject', review_reason=NULL WHERE id=?", (job_id,)
+    )
+    conn.commit()
+    fake = FakeClient(json.dumps(GOOD))
+    monkeypatch.setattr(llm, "chat_client", lambda: fake)
+    r = TestClient(app).post(f"/jobs/{job_id}/ask", auth=AUTH, follow_redirects=False)
+    assert r.status_code == 303
+    row = conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+    assert row["grp"] == "skip" and row["verdict"] == "reject"
+    assert row["llm_note"] == "Solid fit."
+
+
+def test_detail_shows_ask_on_every_job(monkeypatch, tmp_path):
+    conn = setup_env(monkeypatch, tmp_path)
+    job_id, _ = review_job(conn)
+    conn.execute("UPDATE jobs SET grp='match' WHERE id=?", (job_id,))
+    conn.commit()
+    r = TestClient(app).get(f"/jobs/{job_id}", auth=AUTH)
+    assert "Ask the model" in r.text
+
+
+def test_detail_no_model_call_on_view(monkeypatch, tmp_path):
+    conn = setup_env(monkeypatch, tmp_path)
+    job_id, _ = review_job(conn)
+    monkeypatch.setattr(llm, "chat_client", lambda: pytest.fail("model called"))
+    assert TestClient(app).get(f"/jobs/{job_id}", auth=AUTH).status_code == 200

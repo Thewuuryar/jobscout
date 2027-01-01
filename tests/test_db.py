@@ -48,6 +48,13 @@ CREATE TABLE jobs (
 """
 
 
+NEW_COLUMNS = {"trace_json", "verdict", "verdict_reason", "verdict_at"}
+
+
+def _job_columns(conn):
+    return {r["name"] for r in conn.execute("PRAGMA table_info(jobs)")}
+
+
 def test_migrate_adds_and_backfills_collector(tmp_path):
     path = str(tmp_path / "old.db")
     old = sqlite3.connect(path)
@@ -59,11 +66,29 @@ def test_migrate_adds_and_backfills_collector(tmp_path):
 
     def collectors():
         conn = db.connect(path)
+        assert NEW_COLUMNS <= _job_columns(conn)
         return [r[0] for r in conn.execute("SELECT collector FROM jobs ORDER BY id")]
 
     expected = ["jobspy", "usajobs", "linkedin_main"]
     assert collectors() == expected
     assert collectors() == expected
+
+
+def test_migrate_db_with_collector(tmp_path):
+    path = str(tmp_path / "collector.db")
+    old = sqlite3.connect(path)
+    old.execute(OLD_JOBS)
+    old.execute("ALTER TABLE jobs ADD COLUMN collector TEXT")
+    old.commit()
+    old.close()
+
+    conn = db.connect(path)
+    assert NEW_COLUMNS <= _job_columns(conn)
+
+
+def test_new_db_has_new_columns(tmp_path):
+    conn = db.connect(str(tmp_path / "new.db"))
+    assert NEW_COLUMNS <= _job_columns(conn)
 
 
 def test_auth(monkeypatch):

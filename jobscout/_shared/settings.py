@@ -1,4 +1,5 @@
 import os
+import re
 from pathlib import Path
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -74,6 +75,33 @@ class Cutoffs(Model):
     reach_min: float = 0.50
     reach_max_years_short: int = 2
     confidence_min: float = 0.7
+
+
+class CodeOnly(Model):
+    match_min: float = 0.75
+    reach_min: float = 0.50
+    reach_max_years_short: int = 2
+    title_skip_words: list[str] = []
+
+
+class Query(Model):
+    state_max_chars: int = 6000
+    fit_instructions: str = "How well does a candidate with these skills fit this job: {held}"
+    fit_criteria: list[str] = ["no fit", "stretch", "within reach", "strong match"]
+    seniority_instructions: str = "What seniority level is this job?"
+    seniority_criteria: dict[str, str] = {
+        "junior": "entry level or under 3 years",
+        "mid": "3 to 6 years",
+        "senior": "senior individual contributor",
+        "staff_principal": "staff, principal or architect",
+        "manager": "people manager",
+    }
+    clearance_instructions: str = "The job requires a security clearance"
+    remote_instructions: str = "A remote worker living anywhere in the USA may apply"
+    must_have_instructions: str = "The posting treats {skill} as a hard requirement"
+    title_instructions: str = (
+        "This role is mainly systems, infrastructure, DevOps, SRE or platform engineering work"
+    )
 
 
 class SourceSearch(Model):
@@ -180,6 +208,7 @@ class Linkedin(Model):
 
 
 class Settings(Model):
+    ai_enabled: bool = True
     schedule: Schedule = Schedule()
     titles: dict[str, list[str]] = {
         "Systems Engineer": [
@@ -209,10 +238,12 @@ class Settings(Model):
     has_clearance: bool = False
     years_experience: int = 10
     cutoffs: Cutoffs = Cutoffs()
+    code_only: CodeOnly = CodeOnly()
     sources: Sources = Sources()
     models: Models = Models()
     linkedin: Linkedin = Linkedin()
     banned_terms: list[str] = ["AAP"]
+    query: Query = Query()
 
     def for_source(self, name):
         """These settings with sources.overrides[name] applied; self when there is none."""
@@ -316,8 +347,39 @@ def load_profile(conn) -> Profile:
     return Profile.model_validate(yaml.safe_load(profile_text(conn)))
 
 
+def parse_settings(text):
+    """(Settings | None, errors) for posted text; never touches the database."""
+    if not (text or "").strip():
+        return None, ["settings are empty"]
+    return _validate(Settings, text)
+
+
+def with_query_block(text) -> str:
+    """Append the default query: block to saved text that predates it."""
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError:
+        return text
+    if not isinstance(data, dict) or "query" in data:
+        return text
+    return (
+        text.rstrip("\n")
+        + "\n# What the decision model is asked for each job. {held} and {skill} are replaced.\n"
+        + yaml.safe_dump({"query": Query().model_dump()}, sort_keys=False)
+    )
+
+
 def save_settings(conn, text) -> list[str]:
     return _save(conn, "settings_yaml", Settings, text)
+
+
+def set_ai_enabled(conn, on: bool) -> list[str]:
+    text = settings_text(conn)
+    line = "ai_enabled: true" if on else "ai_enabled: false"
+    new, n = re.subn(r"(?m)^ai_enabled:.*$", line, text)
+    if n == 0:
+        new = text.rstrip("\n") + "\n" + line + "\n"
+    return save_settings(conn, new)
 
 
 def save_profile(conn, text) -> list[str]:
