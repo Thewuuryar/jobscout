@@ -1,6 +1,9 @@
 import contextlib
 
+import pytest
+
 from jobscout._shared import db
+from jobscout._shared.settings import Settings
 from jobscout.app import cli
 from jobscout.s01_collect.sources import jobspy_src, linkedin
 
@@ -197,6 +200,47 @@ def test_smoke_linkedin_pin_tells_user_before_waiting(monkeypatch, tmp_path, cap
     assert len(waits) == 120
     out = capsys.readouterr().out
     assert "main: needs_login (PIN not entered within 10 minutes)" in out
+
+
+def capture(monkeypatch, pages, argv):
+    monkeypatch.setattr(linkedin, "_browser", fake_browser({"main": OK_FEED}, pages))
+    monkeypatch.setattr(cli.time, "sleep", lambda s: None)
+    return cli.main(["linkedin-capture", *argv])
+
+
+def test_capture_saves_page(monkeypatch, tmp_path, capsys):
+    env(monkeypatch, tmp_path)
+    pages = {}
+    assert capture(monkeypatch, pages, ["jobs"]) == 0
+    out = capsys.readouterr().out
+    saved = tmp_path / "li" / "main-capture-jobs.html"
+    assert saved.read_text().startswith("<!-- url: https://www.linkedin.com/jobs/")
+    assert "page: ok" in out and "data-occludable-job-id: 3" in out
+    assert pages["main"].visited == [FEED, "https://www.linkedin.com/jobs/"]
+    conn = db.connect()
+    assert linkedin.get_state(conn, "main")["count"] == 1
+    conn.close()
+
+    pages = {}
+    assert capture(monkeypatch, pages, ["own-search"]) == 0
+    assert pages["main"].visited[1] == linkedin.search_url(Settings())
+    assert (tmp_path / "li" / "main-capture-own-search.html").exists()
+
+
+@pytest.mark.parametrize("argv", [["https://example.com/"], ["jobs", "--name", "../x"]])
+def test_capture_rejects_bad_input(monkeypatch, tmp_path, argv):
+    env(monkeypatch, tmp_path)
+    pages = {}
+    assert capture(monkeypatch, pages, argv) == 2
+    assert pages == {}
+
+
+def test_capture_not_configured(monkeypatch, tmp_path, capsys):
+    env(monkeypatch, tmp_path, main=False)
+    pages = {}
+    assert capture(monkeypatch, pages, ["jobs"]) == 1
+    assert "main: not configured" in capsys.readouterr().out
+    assert pages == {}
 
 
 def test_smoke_without_flag_does_not_touch_linkedin(monkeypatch, tmp_path, capsys):

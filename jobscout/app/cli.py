@@ -1,9 +1,10 @@
-"""Manual commands: `python -m jobscout.app.cli smoke|import-applied <csv>|label <id> <label>|eval|collect --source <name>|score [--all]|seed-skills|import-profile <path>...`."""
+"""Manual commands: `python -m jobscout.app.cli smoke|linkedin-capture TARGET [--name NAME]|import-applied <csv>|label <id> <label>|eval|collect --source <name>|score [--all]|seed-skills|import-profile <path>...`."""
 import argparse
 import csv
 import json
 import logging
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -134,6 +135,87 @@ def smoke_linkedin(sleep=None, browser=None):
         print(f"{account}: {text}")
     configured = [t for t in results.values() if t != "not configured"]
     return 0 if configured and all(t == "ok" for t in configured) and cards > 0 else 1
+
+
+CAPTURE_MARKERS = (
+    "/jobs/view/",
+    "currentJobId=",
+    "jobPosting:",
+    "data-occludable-job-id",
+    "data-job-id",
+    "Top applicant",
+    "PREFERENCES_LANDING",
+    "QUALIFICATION_LANDING",
+)
+
+
+def capture_linkedin(target, name=None, sleep=None, browser=None):
+    """Save one LinkedIn page as the main account and print counts of job markers."""
+    from jobscout.s01_collect.sources import linkedin
+
+    sleep = sleep or time.sleep
+    browser = browser or linkedin._browser
+    settings = _saved_settings()
+    if target == "jobs":
+        url, default = "https://www.linkedin.com/jobs/", "jobs"
+    elif target == "own-search":
+        url, default = linkedin.search_url(settings), "own-search"
+        if not url:
+            print("error: own-search needs at least one title in the settings")
+            return 2
+    elif target.startswith("https://www.linkedin.com/"):
+        url, default = target, "page"
+    else:
+        print("error: TARGET is jobs, own-search or a URL starting with https://www.linkedin.com/")
+        return 2
+    name = name or default
+    if not re.fullmatch(r"[a-z0-9-]+", name):
+        print("error: NAME may only have a-z, 0-9 and -")
+        return 2
+
+    conn = db.connect()
+    try:
+        if not all(linkedin._creds("main")):
+            print("main: not configured")
+            return 1
+        if not linkedin.can_act(conn, "main", settings):
+            state = linkedin.get_state(conn, "main")
+            text = "paused" if linkedin.is_paused(state) else "daily cap reached"
+            print(f"main: {_status(text, state['last_error'])}")
+            return 1
+
+        told = False
+
+        def wait(seconds):
+            nonlocal told
+            if not told:
+                told = True
+                print("main: open /linkedin and enter the PIN (10 minutes)", flush=True)
+            sleep(seconds)
+
+        try:
+            with browser("main") as context:
+                page = context.new_page()
+                if linkedin.ensure_login(page, "main", conn, sleep=wait) and linkedin._load(
+                    page, url, conn, sleep, count=True, after=(15, 15)
+                ):
+                    path = linkedin._save_page(page, "main", f"capture-{name}")
+                    html = page.content()
+                    print(f"saved: {path}")
+                    print(f"url: {page.url}")
+                    print(f"page: {linkedin.detect_block(html, page.url)}")
+                    print(f"bytes: {len(html)}")
+                    for marker in CAPTURE_MARKERS:
+                        print(f"{marker}: {html.count(marker)}")
+                    return 0
+        except Exception as e:
+            print(f"main: error ({e})")
+            return 1
+        state = linkedin.get_state(conn, "main")
+        print(f"main: {_status(state['state'], state['last_error'])}")
+        return 1
+    finally:
+        conn.close()
 
 
 def smoke(args):
@@ -345,6 +427,15 @@ def main(argv=None):
         "(PIN on the web page /linkedin) and read one Recommended page",
     )
     p.set_defaults(func=smoke)
+    p = sub.add_parser(
+        "linkedin-capture",
+        help="save one LinkedIn page as the main account: TARGET is jobs, own-search or a "
+        "https://www.linkedin.com/ URL; writes /linkedin/main-capture-NAME.html and counts as "
+        "one page",
+    )
+    p.add_argument("target")
+    p.add_argument("--name")
+    p.set_defaults(func=lambda args: capture_linkedin(args.target, args.name))
     p = sub.add_parser("import-applied", help="add the url column of a CSV to applied")
     p.add_argument("csv")
     p.set_defaults(func=import_applied)

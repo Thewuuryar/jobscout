@@ -113,7 +113,7 @@ Previous: [17. jobscout: a testing flag that turns the web login off, with a ban
   Risk: `tests/test_linkedin.py` line 73 loops `main_pages_per_day` times. It reads the value, so 10 only makes it longer.
   Escalate if: a settings test pins the default of 5.
 
-- [ ] A3. Add the `linkedin-capture` command
+- [x] A3. Add the `linkedin-capture` command
   Files:
     - Modify: `jobscout/app/cli.py` (new function after `smoke_linkedin`, and a subparser in `main()`; update the module docstring's command list)
     - Modify: `README.md` (LinkedIn section, after the smoke paragraph at line 140)
