@@ -291,6 +291,18 @@ def rescore(conn, settings, deadline, matched):
     return scored, failed, 0
 
 
+def score_selected(conn, settings, ids, use_ai):
+    """Score the chosen jobs, applied and rejected ones included. Returns (scored, failed).
+
+    A failed model call leaves the row as it was. Nothing is sent to Telegram."""
+    ids = list(ids)
+    rows = conn.execute(
+        f"SELECT * FROM jobs WHERE id IN ({', '.join('?' for _ in ids)}) ORDER BY id", ids
+    ).fetchall()
+    scored, failed, _ = _score_rows(conn, settings, rows, keep_on_fail=True, use_ai=use_ai)
+    return scored, failed
+
+
 def _parse_args(argv):
     parser = argparse.ArgumentParser(prog="jobscout.app.runner")
     group = parser.add_mutually_exclusive_group()

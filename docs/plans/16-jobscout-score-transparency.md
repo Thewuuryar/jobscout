@@ -265,7 +265,7 @@ Previous: [15. jobscout: LinkedIn false captcha, wait for job cards, and keep ev
   Risk: `_ai_on` reads the database on each page render. It is one small query, and the `try` keeps a database error from breaking every page.
   Escalate if: a page renders without `request` in its template context (the nav form needs `request.url.path`).
 
-- [ ] 11. Score selected jobs with code or AI from the Jobs list
+- [x] 11. Score selected jobs with code or AI from the Jobs list
   Files:
     - Modify: `jobscout/app/runner.py` (new `score_selected` after `rescore`)
     - Modify: `jobscout/app/web/app.py` (new route after `job_status`; `index`, line 190)

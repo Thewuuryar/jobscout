@@ -89,6 +89,8 @@ STATUSES = [
     "new", "shortlisted", "tailored", "applied", "interview", "rejected", "ghosted", "skipped",
 ]
 
+MAX_AI_SELECTED = 20
+
 _run_lock = threading.Lock()
 _run_thread = None
 
@@ -203,7 +205,10 @@ def _last_run(conn):
 
 
 @protected.get("/", response_class=HTMLResponse)
-def index(request: Request, grp: str | None = None, source: str | None = None):
+def index(
+    request: Request, grp: str | None = None, source: str | None = None,
+    scored: int | None = None, failed: int = 0,
+):
     conn = db.connect()
     try:
         cfg = settings.load_settings(conn)
@@ -247,8 +252,36 @@ def index(request: Request, grp: str | None = None, source: str | None = None):
             "collectors": collectors,
             "jobs": [_view(r) for r in rows],
             "last_run": last_run,
+            "scored": scored,
+            "failed": failed,
         },
     )
+
+
+@protected.post("/jobs/score-selected")
+def score_selected(
+    ids: list[int] = Form([]), mode: str = Form(""), grp: str = Form("")
+):
+    if mode not in ("code", "ai"):
+        raise HTTPException(status_code=400, detail="invalid mode")
+    if not ids:
+        raise HTTPException(status_code=400, detail="no jobs selected")
+    conn = db.connect()
+    try:
+        cfg = settings.load_settings(conn)
+        if mode == "ai":
+            if not cfg.ai_enabled:
+                raise HTTPException(status_code=403, detail="AI is off")
+            if len(ids) > MAX_AI_SELECTED:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"at most {MAX_AI_SELECTED} jobs at a time with AI",
+                )
+        scored, failed = runner.score_selected(conn, cfg, ids, mode == "ai")
+    finally:
+        conn.close()
+    query = (f"grp={grp}&" if grp in GROUPS else "") + f"scored={scored}&failed={failed}"
+    return RedirectResponse(f"/?{query}", status_code=303)
 
 
 @protected.post("/jobs/{job_id}/status", response_class=HTMLResponse)
