@@ -17,6 +17,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 from pathlib import Path
+from urllib.parse import quote, urlencode
 from zoneinfo import ZoneInfo
 
 from jobscout._shared import db
@@ -555,6 +556,35 @@ def _job(card, description):
         "description": description,
         "posted_at": None,
     }
+
+
+def search_text(settings) -> str:
+    """The own-search text: every title and variant joined by " or ", then the places, then remote.
+
+    Uses settings.for_source("linkedin_main"), so sources.overrides apply. "" when there are no titles."""
+    s = settings.for_source("linkedin_main")
+    titles, seen = [], set()
+    for key, variants in s.titles.items():
+        for t in [key, *variants]:
+            if t.lower() not in seen:
+                seen.add(t.lower())
+                titles.append(t)
+    if not titles:
+        return ""
+    text = " or ".join(titles)
+    places = [p.name for p in s.places]
+    if places:
+        text += ", in " + " or ".join(places)
+    if s.remote_states_ok:
+        text += ", or remote" if places else ", remote"
+    return text
+
+
+def search_url(settings) -> str | None:
+    text = search_text(settings)
+    if not text:
+        return None
+    return f"{BASE_URL}/jobs/search-results/?" + urlencode({"keywords": text}, quote_via=quote)
 
 
 def collect_main(conn, settings, info=None, sleep=time.sleep, browser=None, now=None) -> list[dict]:

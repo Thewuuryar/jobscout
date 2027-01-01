@@ -112,7 +112,8 @@ models:
   seed: worker
 linkedin:
   enabled: false
-  main_pages_per_day: 5
+  # pages a day for main: /jobs/, the two lists and one own search per run (job pages are not counted)
+  main_pages_per_day: 10
   mock_lookups_per_day: 40
 banned_terms: [AAP]
 # What the decision model is asked for each job. {held} is replaced by the skills you hold, {skill} by a missing skill. Test changes on /score/test before saving.

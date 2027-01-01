@@ -68,7 +68,7 @@ Previous: [17. jobscout: a testing flag that turns the web login off, with a ban
   Risk: none.
   Escalate if: `origin/main` is not at or after `656d74a`, or `docs/plans/18-*.md` already exists.
 
-- [ ] A2. Own-search text and URL, and the cap default of 10
+- [x] A2. Own-search text and URL, and the cap default of 10
   Files:
     - Modify: `jobscout/s01_collect/sources/linkedin.py` (add after `BASE_URL`, and two functions after `_job`)
     - Modify: `jobscout/_shared/settings.py` (`Linkedin.main_pages_per_day`, line 206)

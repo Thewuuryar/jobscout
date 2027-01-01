@@ -414,6 +414,25 @@ def test_parse_cards_and_description():
     assert linkedin.parse_description("<body><p>plain  page</p><script>x()</script></body>") == "plain page"
 
 
+def test_search_text_defaults():
+    assert linkedin.search_text(Settings()) == (
+        "Systems Engineer or Systems Administrator or Linux Engineer or Infrastructure Engineer"
+        " or Site Reliability Engineer or SRE or Reliability Engineer or DevOps Engineer"
+        " or Platform Engineer or Automation Engineer"
+        ", in Los Angeles, CA or Orange County, CA or Minneapolis, MN, or remote"
+    )
+    assert linkedin.search_url(Settings()).startswith(
+        "https://www.linkedin.com/jobs/search-results/?keywords=Systems%20Engineer%20or%20"
+    )
+
+
+def test_search_url_no_titles():
+    cfg = Settings()
+    cfg.titles = {}
+    assert linkedin.search_text(cfg) == ""
+    assert linkedin.search_url(cfg) is None
+
+
 def test_collect_main_skipped(monkeypatch, tmp_path):
     page = NetPage(ok_routes())
     conn, cfg = main_env(monkeypatch, tmp_path, enabled=False)
