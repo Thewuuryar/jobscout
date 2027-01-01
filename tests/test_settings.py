@@ -25,6 +25,14 @@ def test_defaults_validate(tmp_path):
     assert kv(conn, "settings_yaml") and kv(conn, "profile_yaml")
 
 
+def test_old_settings_without_query_still_load(tmp_path):
+    conn = conn_for(tmp_path)
+    data = yaml.safe_load((settings.DEFAULTS / "settings.yaml").read_text())
+    del data["query"]
+    assert settings.save_settings(conn, yaml.safe_dump(data)) == []
+    assert settings.load_settings(conn).query == settings.Query()
+
+
 def test_invalid_yaml_not_saved(tmp_path):
     conn = conn_for(tmp_path)
     settings.load_settings(conn)

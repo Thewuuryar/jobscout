@@ -107,3 +107,19 @@ linkedin:
   main_pages_per_day: 5
   mock_lookups_per_day: 40
 banned_terms: [AAP]
+# What the decision model is asked for each job. {held} is replaced by the skills you hold, {skill} by a missing skill. Test changes on /score/test before saving.
+query:
+  state_max_chars: 6000
+  fit_instructions: "How well does a candidate with these skills fit this job: {held}"
+  fit_criteria: [no fit, stretch, within reach, strong match]
+  seniority_instructions: "What seniority level is this job?"
+  seniority_criteria:
+    junior: entry level or under 3 years
+    mid: 3 to 6 years
+    senior: senior individual contributor
+    staff_principal: staff, principal or architect
+    manager: people manager
+  clearance_instructions: "The job requires a security clearance"
+  remote_instructions: "A remote worker living anywhere in the USA may apply"
+  must_have_instructions: "The posting treats {skill} as a hard requirement"
+  title_instructions: "This role is mainly systems, infrastructure, DevOps, SRE or platform engineering work"

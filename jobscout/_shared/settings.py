@@ -76,6 +76,26 @@ class Cutoffs(Model):
     confidence_min: float = 0.7
 
 
+class Query(Model):
+    state_max_chars: int = 6000
+    fit_instructions: str = "How well does a candidate with these skills fit this job: {held}"
+    fit_criteria: list[str] = ["no fit", "stretch", "within reach", "strong match"]
+    seniority_instructions: str = "What seniority level is this job?"
+    seniority_criteria: dict[str, str] = {
+        "junior": "entry level or under 3 years",
+        "mid": "3 to 6 years",
+        "senior": "senior individual contributor",
+        "staff_principal": "staff, principal or architect",
+        "manager": "people manager",
+    }
+    clearance_instructions: str = "The job requires a security clearance"
+    remote_instructions: str = "A remote worker living anywhere in the USA may apply"
+    must_have_instructions: str = "The posting treats {skill} as a hard requirement"
+    title_instructions: str = (
+        "This role is mainly systems, infrastructure, DevOps, SRE or platform engineering work"
+    )
+
+
 class SourceSearch(Model):
     titles: dict[str, list[str]] | None = None
     places: list[Place] | None = None
@@ -213,6 +233,7 @@ class Settings(Model):
     models: Models = Models()
     linkedin: Linkedin = Linkedin()
     banned_terms: list[str] = ["AAP"]
+    query: Query = Query()
 
     def for_source(self, name):
         """These settings with sources.overrides[name] applied; self when there is none."""

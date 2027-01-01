@@ -109,7 +109,7 @@ Previous: [15. jobscout: LinkedIn false captcha, wait for job cards, and keep ev
   Risk: a wrong order changes grouping. The equality test catches it.
   Escalate if: an existing `group` test fails after the refactor.
 
-- [ ] 4. Move the model query into settings as `Settings.query`
+- [x] 4. Move the model query into settings as `Settings.query`
   Files:
     - Modify: `jobscout/_shared/settings.py` (new `Query` model after `Cutoffs`; `query` field on `Settings`)
     - Modify: `jobscout/_shared/defaults/settings.yaml` (new `query:` block at the end)

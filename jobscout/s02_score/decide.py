@@ -8,63 +8,54 @@ import httpx
 from pydantic import BaseModel, Field, ValidationError
 
 from jobscout._shared import llm
+from jobscout._shared.settings import Query
 from jobscout.s02_score import skills
 
 log = logging.getLogger(__name__)
 
-STATE_MAX_CHARS = 6000
-FIT_CRITERIA = ["no fit", "stretch", "within reach", "strong match"]
-SENIORITY_CRITERIA = {
-    "junior": "entry level or under 3 years",
-    "mid": "3 to 6 years",
-    "senior": "senior individual contributor",
-    "staff_principal": "staff, principal or architect",
-    "manager": "people manager",
-}
 
-
-def build_state(job) -> str:
+def build_state(job, query=None) -> str:
+    query = query or Query()
     text = job.get("description") or ""
     required, _ = skills.split_sections(text)
     head = "\n".join(
         str(job.get(k) or "") for k in ("title", "company", "location_text", "remote_type")
     )
-    return f"{head}\n\n{required.strip() or text}"[:STATE_MAX_CHARS]
+    return f"{head}\n\n{required.strip() or text}"[: query.state_max_chars]
 
 
-def build_questions(job, code) -> dict:
+def build_questions(job, code, query=None) -> dict:
+    query = query or Query()
     questions = {
         "fit": {
             "type": "score",
-            "instructions": "How well does a candidate with these skills fit this job: "
-            + ", ".join(code["held"]),
-            "criteria": FIT_CRITERIA,
+            "instructions": query.fit_instructions.replace("{held}", ", ".join(code["held"])),
+            "criteria": query.fit_criteria,
         },
         "seniority": {
             "type": "choice",
-            "instructions": "What seniority level is this job?",
-            "criteria": SENIORITY_CRITERIA,
+            "instructions": query.seniority_instructions,
+            "criteria": query.seniority_criteria,
         },
         "clearance_required": {
             "type": "noul",
-            "instructions": "The job requires a security clearance",
+            "instructions": query.clearance_instructions,
         },
     }
     if job.get("remote_type") == "remote":
         questions["remote_usa_ok"] = {
             "type": "noul",
-            "instructions": "A remote worker living anywhere in the USA may apply",
+            "instructions": query.remote_instructions,
         }
     for n, name in enumerate(code["missing"][:3], start=1):
         questions[f"must_have_{n}"] = {
             "type": "noul",
-            "instructions": f"The posting treats {name} as a hard requirement",
+            "instructions": query.must_have_instructions.replace("{skill}", name),
         }
     if not code["title_exact"]:
         questions["title_relevant"] = {
             "type": "noul",
-            "instructions": "This role is mainly systems, infrastructure, DevOps, SRE "
-            "or platform engineering work",
+            "instructions": query.title_instructions,
         }
     return questions
 
@@ -129,7 +120,7 @@ def escalate(job, code, settings, client=None):
         {"role": "system", "content": ESCALATION_SYSTEM},
         {
             "role": "user",
-            "content": f"{build_state(job)}\n\nCode score:\n{json.dumps(code)}",
+            "content": f"{build_state(job, settings.query)}\n\nCode score:\n{json.dumps(code)}",
         },
     ]
     client = client or llm.chat_client()
@@ -168,8 +159,8 @@ def run(job, code, settings, client=None):
     """Return {question: {"value", "confidence"}}, or None when the call fails."""
     body = {
         "model": settings.models.decisions,
-        "state": build_state(job),
-        "questions": build_questions(job, code),
+        "state": build_state(job, settings.query),
+        "questions": build_questions(job, code, settings.query),
     }
     url = os.environ.get("LITELLM_BASE_URL", "").rstrip("/") + "/v1/systemone"
     headers = {"Authorization": f"Bearer {os.environ.get('LITELLM_API_KEY', '')}"}
