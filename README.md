@@ -16,6 +16,8 @@ Each push to `main` that passes the tests publishes `ghcr.io/thewuuryar/jobscout
 
 Secrets and deployment settings are environment variables only. Copy `.env.example` and fill in the values (the LinkedIn ones are optional until the LinkedIn plan).
 
+For testing only, `JOBSCOUT_NO_AUTH=1` turns the web login off (only the exact value 1 works). Every page then shows a red "Login is off" banner and the log shows a warning at startup. Delete the line and restart the container before real use.
+
 ## Commands
 
 Run these inside the running container.

@@ -81,7 +81,7 @@ Previous: [16. jobscout: transparent scoring, a query tester, verdicts with reas
   Risk: an existing test leaves `JOBSCOUT_NO_AUTH` set. It can't, because nothing sets it today and the new tests use `monkeypatch`.
   Escalate if: any existing 401 test fails, or a page that extends `base.html` returns 500 with the flag set.
 
-- [ ] 3. Document the flag
+- [x] 3. Document the flag
   Files:
     - Modify: `.env.example` (add at the end)
     - Modify: `README.md` (`## Environment variables`, line 15)
