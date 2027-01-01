@@ -172,3 +172,13 @@ On the jobs page each job shows its site and its collector (`indeed · jobspy`; 
 ## Tuning
 
 Label about 30 jobs with `label <job_id> <match|reach|skip>`, picking a mix of good, borderline and bad ones. Then run `eval`. If it disagrees with your labels, change the cutoffs in settings (`cutoffs`: `match_min`, `reach_min`, `reach_max_years_short`, `confidence_min`) and run `eval` again. Repeat until it agrees with the labels. `eval` uses the stored scores and decisions, so it needs no network and no new model calls.
+
+### See, judge and test how jobs are scored
+
+- **Turn AI off** in the nav (the `ai_enabled:` line in settings) makes scoring code only, with the `code_only:` cutoffs and title skip-words. It disables every model button and leaves tailoring with Approve as is.
+- **Score selected** on the Jobs list scores the ticked jobs with code or with AI.
+- A job's page shows the rule steps, the query sent and the model output. Older jobs show recomputed steps until Rescore all. `Ask the model` on any job page makes one escalation call and keeps your verdict if you gave one.
+- The new pages call a model only when you press Ask the model or Ask LLM for changes, or tick Call the model in the tester. While AI is on, scoring runs call the decision model once per new job as before.
+- Reject or Mark as match with a reason moves the job, and Rescore all leaves it.
+- `/score/test` edits the settings and the model query (`query:`) and tests them on saved jobs without saving; then Save as default.
+- `/score/analyze` compares groups with your verdicts, labels and status changes and suggests cutoff and seniority changes without a model. In Tune code-only scoring it suggests `code_only` cutoffs and title skip-words, optionally learning from the AI's groups. Ask LLM for changes sends your reasons in one call; every change it proposes is checked and opened in the tester, never applied by itself.

@@ -402,7 +402,7 @@ Previous: [15. jobscout: LinkedIn false captcha, wait for job cards, and keep ev
   Risk: the prompt holds up to 25 postings of 1500 characters, about 12k tokens. Accepted; the cap keeps it bounded.
   Escalate if: `settings.model_dump(include=...)` fails for a field name (it would mean a field was renamed in an earlier step).
 
-- [ ] 17. Update the docs
+- [x] 17. Update the docs
   Files:
     - Modify: `jobscout/s02_score/CONTEXT.md`
     - Modify: `jobscout/app/CONTEXT.md`
