@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 # 15. jobscout: LinkedIn false captcha, wait for job cards, and keep every saved page
 Goal: the main account no longer pauses for LinkedIn's invisible reCAPTCHA on normal pages, a collection page is read only after its job cards appear, a page with no cards is saved and reported, and every saved page is kept with a date so later pauses can be checked.
@@ -162,7 +162,7 @@ Previous: [14. jobscout: per-source sync, score buttons, new sources, and a sort
   Risk: `saved/` fills the disk if the pruning breaks. The cap is 10 files per kind, each up to about 2.5 MB.
   Escalate if: `profile_dir(account).parent` is not the folder that holds `main-blocked.html` in the existing tests.
 
-- [ ] 6. Close the plan and open the PR
+- [x] 6. Close the plan and open the PR
   Files:
     - Modify: `docs/plans/15-jobscout-linkedin-false-captcha.md` (front matter and ticks)
     - Modify: `docs/plans/_index.md` (regenerated)
