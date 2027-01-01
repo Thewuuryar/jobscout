@@ -10,7 +10,7 @@ from jobscout.app import runner
 from jobscout.app.web.app import app
 from jobscout.s02_score import decide, score
 
-from test_runner import AUTH, setup_env
+from test_runner import AUTH, add_job, setup_env
 from test_escalate import GOOD, FakeClient, review_job
 from test_decide import FIXTURE, add_unscored, client, good, job, ok_handler, settings
 
@@ -108,3 +108,73 @@ def test_ask_stores_escalation_trace(monkeypatch, tmp_path):
     stored = json.loads(row["trace_json"])
     assert stored["call"]["kind"] == "escalation"
     assert stored["steps"][-1]["outcome"] == "reach"
+
+
+def _set(conn, job_id, **cols):
+    sets = ", ".join(f"{k}=?" for k in cols)
+    conn.execute(f"UPDATE jobs SET {sets} WHERE id=?", [*cols.values(), job_id])
+    conn.commit()
+
+
+def _page(job_id):
+    r = TestClient(app).get(f"/jobs/{job_id}", auth=AUTH)
+    assert r.status_code == 200
+    return r.text
+
+
+def _trace_json(call=None, mode="ai"):
+    step = {"rule": "confidence", "outcome": "review", "detail": "fit confidence 0.40 < 0.7"}
+    return json.dumps(
+        {"scored_at": "2026-12-30T01:02:03+00:00", "mode": mode, "steps": [step], "call": call}
+    )
+
+
+def test_detail_shows_trace(monkeypatch, tmp_path):
+    conn = setup_env(monkeypatch, tmp_path)
+    job_id, _ = review_job(conn)
+    call = {
+        "kind": "decision", "model": "jev", "state": "STATE-TEXT",
+        "questions": {"fit": {}}, "raw": {"answers": {"x": 1}},
+    }
+    _set(conn, job_id, trace_json=_trace_json(call))
+    text = _page(job_id)
+    assert "How it was scored" in text
+    assert "fit confidence 0.40 &lt; 0.7" in text
+    assert "STATE-TEXT" in text
+    assert "Query sent" in text
+    assert "&#34;x&#34;: 1" in text
+    assert "Other mode: code only gives" in text
+
+
+def test_detail_recomputes_old_job(monkeypatch, tmp_path):
+    conn = setup_env(monkeypatch, tmp_path)
+    job_id, _ = review_job(conn)
+    _set(conn, job_id, decision_json=json.dumps(good()))
+    assert "Recomputed with the current settings" in _page(job_id)
+
+
+def test_detail_no_score(monkeypatch, tmp_path):
+    conn = setup_env(monkeypatch, tmp_path)
+    job_id = add_job(conn)
+    assert "No score trace." in _page(job_id)
+
+
+@pytest.mark.parametrize("raw", ["plain text reply", [1, 2]])
+def test_detail_raw_string_and_list(monkeypatch, tmp_path, raw):
+    conn = setup_env(monkeypatch, tmp_path)
+    job_id, _ = review_job(conn)
+    call = {"kind": "escalation", "model": "jev", "messages": [], "raw": raw}
+    _set(conn, job_id, trace_json=_trace_json(call))
+    assert "Model output" in _page(job_id)
+
+
+def test_detail_code_mode_trace(monkeypatch, tmp_path):
+    conn = setup_env(monkeypatch, tmp_path)
+    job_id, _ = review_job(conn)
+    _set(
+        conn, job_id, trace_json=_trace_json(mode="code"),
+        decision_json=json.dumps(good()),
+    )
+    text = _page(job_id)
+    assert "Grouped by code only." in text
+    assert "AI rules give" in text

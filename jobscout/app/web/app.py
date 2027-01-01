@@ -263,6 +263,69 @@ def _loads(text):
         return None
 
 
+def _pretty_call(call):
+    if not call:
+        return None
+    raw = call.get("raw")
+    messages = call.get("messages") or []
+    return {
+        **call,
+        "questions_text": json.dumps(call.get("questions"), indent=2),
+        "raw_text": raw if isinstance(raw, str) else json.dumps(raw, indent=2),
+        "messages_text": "\n\n".join(
+            "[" + m.get("role", "") + "]\n" + m.get("content", "") for m in messages
+        )
+        if call.get("kind") == "escalation"
+        else "",
+    }
+
+
+def _trace(row):
+    """The scoring trace for the detail page, or None when the job has no score."""
+    stored = _loads(row["trace_json"])
+    code = _loads(row["score_json"])
+    decision = _loads(row["decision_json"])
+    trace = None
+    if stored:
+        trace = {
+            "steps": stored["steps"],
+            "call": _pretty_call(stored.get("call")),
+            "scored_at": stored.get("scored_at"),
+            "recomputed": False,
+            "mode": stored.get("mode", "ai"),
+        }
+    if not code:
+        return trace
+    try:
+        conn = db.connect()
+        try:
+            cfg = settings.load_settings(conn)
+        finally:
+            conn.close()
+        if trace is None:
+            trace = {
+                "steps": score.trace_group(code, decision, cfg)[2],
+                "call": None,
+                "scored_at": None,
+                "recomputed": True,
+                "mode": "ai",
+            }
+        if trace["mode"] == "code":
+            trace["other"] = (
+                "AI rules give " + score.trace_group(code, decision, cfg)[0]
+                if decision
+                else "not scored by AI yet"
+            )
+        else:
+            grp = score.trace_group_code(code, cfg, row["title"])[0]
+            trace["other"] = f"code only gives {grp}"
+    except Exception:
+        log.exception("trace failed for job %s", row["id"])
+        if trace and trace["recomputed"]:
+            trace = None
+    return trace
+
+
 def _detail(request, row, error=None):
     view = _view(row)
     view["description"] = row["description"] or ""
@@ -279,6 +342,7 @@ def _detail(request, row, error=None):
             "j": view,
             "code": _loads(row["score_json"]),
             "decision": _loads(row["decision_json"]),
+            "trace": _trace(row),
             "error": error,
         },
         status_code=502 if error else 200,

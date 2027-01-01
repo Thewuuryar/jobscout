@@ -214,7 +214,7 @@ Previous: [15. jobscout: LinkedIn false captcha, wait for job cards, and keep ev
   Risk: clearing a verdict on a job that was in `review` for `location wording` and has no stored score makes it `unscored`, so the next run scores it. Accepted.
   Escalate if: an existing test expects `rescore` to count a job that has a verdict (none can today; the column is new).
 
-- [ ] 8. Show how a job was scored on its page
+- [x] 8. Show how a job was scored on its page
   Files:
     - Modify: `jobscout/app/web/app.py` (`_detail`; new helper `_pretty_call`)
     - Modify: `jobscout/app/web/templates/job_detail.html` (new section after "Decision answers")
