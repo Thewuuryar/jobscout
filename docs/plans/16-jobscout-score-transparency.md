@@ -6,7 +6,7 @@ Goal: every scored job shows how it was scored (the query sent, the model's raw 
 Project: /home/openchamber/workspaces/jobscout
 Branch: agent/jobscout-score-transparency
 Base: origin/main (at or after `f812e47`, the plan 15 merge)
-Previous: [15. jobscout: LinkedIn false captcha, wait for job cards, and keep every saved page](15-jobscout-linkedin-false-captcha.md) · Next: none · Index: [_index.md](_index.md)
+Previous: [15. jobscout: LinkedIn false captcha, wait for job cards, and keep every saved page](15-jobscout-linkedin-false-captcha.md) · Next: [17. jobscout: a testing flag that turns the web login off, with a banner on every page](17-jobscout-no-auth-flag.md) · Index: [_index.md](_index.md)
 
 ## Context
 - **Where this file lives:** it starts in `/home/openchamber/.opencode/plan/`. Step 1 copies it to `docs/plans/16-jobscout-score-transparency.md`. After that, edit and tick only the repo copy.
