@@ -250,3 +250,114 @@ def test_suggest_title_words():
 
 def test_title_word_that_breaks_more_is_dropped():
     assert analyze.suggest_title_words(director_items(2, 3), settings()) == []
+
+
+# --- ask_llm ---
+
+def fake_client(*replies):
+    from test_escalate import FakeClient
+
+    return FakeClient(*replies)
+
+
+def advice(*changes, summary="Lower the bar."):
+    return json.dumps(
+        {
+            "summary": summary,
+            "reviews": [{"id": "cutoffs.match_min", "verdict": "agree", "reason": "ok"}],
+            "changes": [{"path": p, "value": v, "reason": "because"} for p, v in changes],
+        }
+    )
+
+
+def ask(items, client, mode="ai", cfg=None):
+    cfg = cfg or settings()
+    text = "cutoffs:\n  match_min: 0.75\n"
+    ev = analyze.evaluate(items, cfg, mode)
+    sug = analyze.suggest(items, cfg, mode)
+    return analyze.ask_llm(items, ev, sug, cfg, text, client=client, mode=mode)
+
+
+def sixty_items(n=3):
+    items = [item(i, ["match"], CODE_SIXTY) for i in range(1, n + 1)]
+    items[0]["reason"] = "great fit for me"
+    return items
+
+
+def test_ask_llm_sends_reasons():
+    client = fake_client(advice())
+    out = ask(sixty_items(), client)
+    call = client.calls[0]
+    assert call["model"] == settings().models.escalation
+    assert call["response_format"] == {"type": "json_object"}
+    user = call["messages"][1]["content"]
+    assert "great fit for me" in user and "algorithm_suggestions" in user
+    assert out["summary"] == "Lower the bar." and out["sent"] == 3
+    assert out["reviews"][0]["verdict"] == "agree"
+
+
+def test_ask_llm_checks_changes():
+    client = fake_client(
+        advice(
+            ("cutoffs.match_min", 0.6),
+            ("query.fit_instructions", "How well does it fit?"),
+            ("profile.name", "x"),
+            ("cutoffs.nope", 1),
+        )
+    )
+    out = ask(sixty_items(), client)
+    by_path = {c["path"]: c for c in out["changes"]}
+    assert sorted(by_path) == ["cutoffs.match_min", "query.fit_instructions"]
+    m = by_path["cutoffs.match_min"]
+    assert (m["before"], m["after"]) == (0, 3) and len(m["fixed"]) == 3 and m["broken"] == []
+    assert "match_min: 0.6" in m["settings_text"]
+    q = by_path["query.fit_instructions"]
+    assert q["check"] == "needs a model test: use Try in tester" and "after" not in q
+    rejected = {r["path"]: r["reason"] for r in out["rejected"]}
+    assert rejected["profile.name"] == "not an allowed setting"
+    assert "cutoffs.nope" in rejected and rejected["cutoffs.nope"] != "not an allowed setting"
+
+
+def test_ask_llm_caps_jobs():
+    items = [item(i, ["match"], CODE_SIXTY, source="status") for i in range(1, 31)]
+    client = fake_client(advice())
+    out = ask(items, client)
+    assert out["sent"] == 25
+    assert len(json.loads(client.calls[0]["messages"][1]["content"])["jobs"]) == 25
+
+
+def test_ask_llm_invalid_twice_raises():
+    client = fake_client("not json", '{"nope": 1}')
+    try:
+        ask(sixty_items(), client)
+    except analyze.AnalyzeError as e:
+        assert str(e) == "LLM returned invalid JSON twice"
+    else:
+        raise AssertionError("expected AnalyzeError")
+    assert len(client.calls) == 2
+
+
+def test_ask_llm_retries_once():
+    client = fake_client("not json", advice())
+    assert ask(sixty_items(), client)["summary"] == "Lower the bar."
+
+
+def test_ask_llm_call_error_raises():
+    client = fake_client(RuntimeError("boom"))
+    try:
+        ask(sixty_items(), client)
+    except analyze.AnalyzeError as e:
+        assert str(e) == "LLM call failed: boom"
+    else:
+        raise AssertionError("expected AnalyzeError")
+
+
+def test_ask_llm_code_mode_allows_code_only():
+    client = fake_client(advice(("code_only.match_min", 0.6), ("cutoffs.match_min", 0.6)))
+    out = ask(sixty_items(), client, mode="code")
+    assert [c["path"] for c in out["changes"]] == ["code_only.match_min"]
+    c = out["changes"][0]
+    assert (c["before"], c["after"]) == (0, 3)
+    assert [r["path"] for r in out["rejected"]] == ["cutoffs.match_min"]
+    user = json.loads(client.calls[0]["messages"][1]["content"])
+    assert user["mode"].startswith("code only") and "code_only" in user["settings"]

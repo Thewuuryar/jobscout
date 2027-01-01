@@ -363,7 +363,7 @@ Previous: [15. jobscout: LinkedIn false captcha, wait for job cards, and keep ev
   Risk: none beyond escaping; the round-trip test pins it.
   Escalate if: the escaped hidden value does not round-trip through the form post in TestClient.
 
-- [ ] 16. Add "Ask LLM for changes": one call that uses your reasons
+- [x] 16. Add "Ask LLM for changes": one call that uses your reasons
   Files:
     - Modify: `jobscout/s02_score/analyze.py` (new `ask_llm`, `AnalyzeError`, models, `ASK_SYSTEM`)
     - Modify: `jobscout/app/web/app.py` (the POST /score/analyze route)

@@ -67,6 +67,56 @@
   </tbody>
 </table>
 {% endif %}
+<form method="post" action="/score/analyze">
+  <input type="hidden" name="llm" value="1">
+  <input type="hidden" name="mode" value="{{ mode }}">
+  {% if ai_signal %}<input type="hidden" name="ai_signal" value="1">{% endif %}
+  <p><button type="submit" hx-confirm="Sends your reasons and up to 25 jobs to the model in one call."{% if not ai_on() %} disabled title="AI is off"{% endif %}>Ask LLM for changes</button></p>
+</form>
+{% if llm_error %}<p style="color:#b00">Ask LLM failed: {{ llm_error }}</p>{% endif %}
+{% if advice %}
+<h2>LLM advice</h2>
+<p>{{ advice.summary }}</p>
+{% if advice.reviews %}
+<h3>Review of the suggestions</h3>
+<table>
+  <thead><tr><th>Suggestion</th><th>Verdict</th><th>Reason</th></tr></thead>
+  <tbody>
+    {% for r in advice.reviews %}
+    <tr><td>{{ r.id }}</td><td>{{ r.verdict }}</td><td>{{ r.reason }}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% if advice.changes %}
+<h3>Proposed changes</h3>
+<table>
+  <thead><tr><th>Setting</th><th>Value</th><th>Reason</th><th>Check</th><th></th></tr></thead>
+  <tbody>
+    {% for c in advice.changes %}
+    <tr>
+      <td>{{ c.path }}</td>
+      <td>{{ c.value | tojson }}</td>
+      <td>{{ c.reason }}</td>
+      <td>{% if c.check %}{{ c.check }}{% else %}fixes {{ c.fixed | length }}, breaks {{ c.broken | length }}{% endif %}</td>
+      <td>
+        <form method="post" action="/score/test">
+          <input type="hidden" name="text" value="{{ c.settings_text }}">
+          <input type="hidden" name="action" value="prefill">
+          <input type="hidden" name="marked" value="1">
+          <input type="hidden" name="mode" value="{{ mode }}">
+          {% if ai_signal and mode == "code" %}<input type="hidden" name="ai_signal" value="1">{% endif %}
+          <button type="submit">Try in tester</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% for r in advice.rejected %}<p style="color:#888">Rejected {{ r.path }}: {{ r.reason }}</p>{% endfor %}
+<p>Sent {{ advice.sent }} jobs.</p>
+{% endif %}
 {% endif %}
 {% endif %}
 {% endblock %}

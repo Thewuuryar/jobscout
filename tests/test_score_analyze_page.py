@@ -179,3 +179,55 @@ def test_try_in_tester_carries_mode(monkeypatch, tmp_path):
     )
     assert r.status_code == 200
     assert '<option value="code" selected>' in r.text
+
+
+ADVICE = json.dumps(
+    {
+        "summary": "Lower match_min please.",
+        "reviews": [{"id": "cutoffs.match_min", "verdict": "agree", "reason": "fits"}],
+        "changes": [{"path": "cutoffs.match_min", "value": 0.6, "reason": "all are 0.6"}],
+    }
+)
+
+
+def test_ask_llm_button_shows_advice(monkeypatch, tmp_path):
+    from test_escalate import FakeClient
+
+    conn = env(monkeypatch, tmp_path)
+    match_jobs(conn)
+    client = FakeClient(ADVICE)
+    monkeypatch.setattr(llm, "chat_client", lambda *a, **kw: client)
+    page = analyze(mode="ai").text
+    assert "Ask LLM for changes" in page and 'name="llm" value="1"' in page
+    r = analyze(mode="ai", llm="1")
+    assert r.status_code == 200
+    assert "Lower match_min please." in r.text and "Sent 3 jobs." in r.text
+    assert r.text.count("Try in tester") == 2
+    assert "fixes 3, breaks 0" in r.text
+    assert len(client.calls) == 1
+
+
+def test_ask_llm_failure_shows_error(monkeypatch, tmp_path):
+    from test_escalate import FakeClient
+
+    conn = env(monkeypatch, tmp_path)
+    match_jobs(conn)
+    client = FakeClient(RuntimeError("boom"))
+    monkeypatch.setattr(llm, "chat_client", lambda *a, **kw: client)
+    r = analyze(mode="ai", llm="1")
+    assert r.status_code == 200
+    assert "Ask LLM failed: LLM call failed: boom" in r.text
+
+
+def test_ask_llm_refused_when_ai_off(monkeypatch, tmp_path):
+    import pytest
+
+    from jobscout._shared import settings
+
+    conn = env(monkeypatch, tmp_path)
+    match_jobs(conn)
+    assert not settings.set_ai_enabled(conn, False)
+    monkeypatch.setattr(llm, "chat_client", lambda *a, **kw: pytest.fail("model was called"))
+    r = analyze(mode="ai", llm="1")
+    assert "Ask LLM failed: AI is off" in r.text
+    assert "disabled" in r.text

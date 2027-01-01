@@ -3,14 +3,61 @@
 Read-only: never writes to the database and never calls a model.
 """
 import json
+import logging
 import os
 import re
 from pathlib import Path
+from typing import Any, Literal
 
 import yaml
+from pydantic import BaseModel, ValidationError
 
+from jobscout._shared import llm
 from jobscout._shared import settings as settings_mod
-from jobscout.s02_score import score
+from jobscout._shared.settings import Query
+from jobscout.s02_score import decide, score
+
+log = logging.getLogger(__name__)
+
+MAX_LLM_JOBS = 25
+ALLOWED = ("cutoffs.", "seniority_allowed", "skills.", "query.", "has_clearance", "years_experience")
+ALLOWED_CODE = ("code_only.", "skills.", "has_clearance", "years_experience")
+ASK_SYSTEM = (
+    "You help tune a job matching system for one person. Each job was grouped by code rules "
+    "from a code score and the decision model's answers; the person said what the group "
+    "should be, often with a reason. Find the patterns in the reasons and mismatches, and "
+    "propose the fewest settings changes that make the groups follow the person's judgment "
+    "without breaking jobs that are already right. You may change cutoffs.*, "
+    "seniority_allowed, skills.<name>.held/never/aliases, has_clearance, years_experience, "
+    "and query.* (the wording of the questions the decision model is asked). Review each "
+    "algorithm suggestion by id. Reply with only a JSON object: "
+    '{"summary": string, "reviews": [{"id": string, "verdict": "agree"|"disagree", '
+    '"reason": string}], "changes": [{"path": "dotted.path", "value": any JSON, '
+    '"reason": string}]}'
+)
+
+
+class AnalyzeError(Exception):
+    pass
+
+
+class Review(BaseModel):
+    id: str
+    verdict: Literal["agree", "disagree"]
+    reason: str
+
+
+class Change(BaseModel):
+    path: str
+    value: Any
+    reason: str
+
+
+class Advice(BaseModel):
+    summary: str
+    reviews: list[Review] = []
+    changes: list[Change] = []
+
 
 LIKED = {"shortlisted", "tailored", "applied", "interview"}
 DISLIKED = {"skipped"}
@@ -331,3 +378,123 @@ def apply_change(settings_text, path, value) -> tuple[str, list[str]]:
     text = yaml.safe_dump(data, sort_keys=False)
     _, errors = settings_mod.parse_settings(text)
     return text, errors
+
+
+def _llm_jobs(items, evaluation):
+    by_id = {i["id"]: i for i in items}
+    rows = evaluation["rows"]
+    chosen = [r for r in rows if r["source"] == "verdict"]
+    chosen += [r for r in rows if r["source"] != "verdict" and not r["ok"]]
+    out = []
+    for r in chosen[:MAX_LLM_JOBS]:
+        item = by_id[r["id"]]
+        code = item["code"] or {}
+        out.append(
+            {
+                "id": r["id"],
+                "expected": r["expected"],
+                "got": r["got"],
+                "source": r["source"],
+                "reason": r["reason"],
+                "decided_by": f"{r['rule']}: {r['detail']}",
+                "code": {
+                    k: code.get(k)
+                    for k in ("held", "missing", "coverage", "title_exact", "years_short", "blockers")
+                },
+                "decision": item["decision"],
+                "posting": decide.build_state(item, Query(state_max_chars=1500)),
+            }
+        )
+    return out
+
+
+def _call_advice(client, settings, messages) -> Advice:
+    for attempt in range(2):
+        try:
+            resp = client.chat.completions.create(
+                model=settings.models.escalation,
+                response_format={"type": "json_object"},
+                messages=messages,
+            )
+        except Exception as e:
+            raise AnalyzeError(f"LLM call failed: {e}") from e
+        try:
+            return Advice.model_validate_json(resp.choices[0].message.content or "")
+        except (ValidationError, AttributeError, IndexError, TypeError) as e:
+            log.error("analyze reply invalid (attempt %d): %s", attempt + 1, e)
+    raise AnalyzeError("LLM returned invalid JSON twice")
+
+
+def ask_llm(items, evaluation, suggestions, settings, settings_text, client=None, mode="ai") -> dict:
+    """One model call that reads the person's reasons and proposes settings changes."""
+    jobs = _llm_jobs(items, evaluation)
+    include = {"cutoffs", "seniority_allowed", "skills", "has_clearance", "years_experience", "query"}
+    if mode == "code":
+        include.add("code_only")
+    mode_text = (
+        "ai"
+        if mode != "code"
+        else "code only: groups come from code_only cutoffs and title_skip_words, no model answers"
+    )
+    user = json.dumps(
+        {
+            "mode": mode_text,
+            "settings": settings.model_dump(mode="json", include=include),
+            "jobs": jobs,
+            "algorithm_suggestions": [
+                {
+                    "id": s["id"],
+                    "current": s["current"],
+                    "proposed": s["proposed"],
+                    "fixed": len(s["fixed"]),
+                    "broken": len(s["broken"]),
+                }
+                for s in suggestions
+            ],
+            "correct": evaluation["correct"],
+            "total": evaluation["total"],
+        },
+        indent=1,
+    )
+    messages = [{"role": "system", "content": ASK_SYSTEM}, {"role": "user", "content": user}]
+    client = client or llm.chat_client()
+    advice = _call_advice(client, settings, messages)
+    allowed = ALLOWED_CODE if mode == "code" else ALLOWED
+    base_ok = {r["id"]: r["ok"] for r in evaluation["rows"]}
+    changes, rejected = [], []
+    for c in advice.changes:
+        if not c.path.startswith(allowed):
+            rejected.append({"path": c.path, "reason": "not an allowed setting"})
+            continue
+        new_text, errs = apply_change(settings_text, c.path.split("."), c.value)
+        if errs:
+            rejected.append({"path": c.path, "reason": "; ".join(errs)})
+            continue
+        entry = {
+            "path": c.path,
+            "value": c.value,
+            "reason": c.reason,
+            "settings_text": new_text,
+        }
+        if mode == "code":
+            rescored = c.path.startswith("code_only.")
+        else:
+            rescored = c.path.startswith("cutoffs.") or c.path == "seniority_allowed"
+        if rescored:
+            cand, _ = settings_mod.parse_settings(new_text)
+            ev = evaluate(items, cand, mode)
+            cand_ok = {r["id"]: r["ok"] for r in ev["rows"]}
+            entry["before"] = evaluation["correct"]
+            entry["after"] = ev["correct"]
+            entry["fixed"] = [i for i, ok in cand_ok.items() if ok and not base_ok[i]]
+            entry["broken"] = [i for i, ok in cand_ok.items() if not ok and base_ok[i]]
+        else:
+            entry["check"] = "needs a model test: use Try in tester"
+        changes.append(entry)
+    return {
+        "summary": advice.summary,
+        "reviews": [r.model_dump() for r in advice.reviews],
+        "changes": changes,
+        "rejected": rejected,
+        "sent": len(jobs),
+    }

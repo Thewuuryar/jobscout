@@ -880,11 +880,17 @@ SOURCE_LABELS = {
 }
 
 
-def _analyze_page(request, mode, ai_signal, analysis=None):
+def _analyze_page(request, mode, ai_signal, analysis=None, advice=None, llm_error=None):
     return templates.TemplateResponse(
         request,
         "score_analyze.html",
-        {"mode": mode, "ai_signal": ai_signal, "analysis": analysis},
+        {
+            "mode": mode,
+            "ai_signal": ai_signal,
+            "analysis": analysis,
+            "advice": advice,
+            "llm_error": llm_error,
+        },
     )
 
 
@@ -901,7 +907,7 @@ def score_analyze_get(request: Request):
 @protected.post("/score/analyze", response_class=HTMLResponse)
 def score_analyze_post(
     request: Request,
-    llm: str = Form(""),  # reserved for the next step
+    llm: str = Form(""),
     mode: str = Form(""),
     ai_signal: str = Form(""),
 ):
@@ -947,7 +953,16 @@ def score_analyze_post(
         "hints": analyze.hints(evaluation, mode),
         "suggestions": suggestions,
     }
-    return _analyze_page(request, mode, bool(ai_signal), analysis)
+    advice = error = None
+    if llm:
+        if not cfg.ai_enabled:
+            error = "AI is off"
+        else:
+            try:
+                advice = analyze.ask_llm(items, evaluation, suggestions, cfg, text, mode=mode)
+            except analyze.AnalyzeError as e:
+                error = str(e)
+    return _analyze_page(request, mode, bool(ai_signal), analysis, advice, error)
 
 
 @protected.get("/profile/export")
