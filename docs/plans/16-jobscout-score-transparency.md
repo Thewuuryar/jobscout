@@ -89,7 +89,7 @@ Previous: [15. jobscout: LinkedIn false captcha, wait for job cards, and keep ev
   Risk: current production DBs already have `collector`; the old early `return` would have skipped the new columns. `test_migrate_db_with_collector` covers it.
   Escalate if: an existing test lists the jobs columns exactly and fails.
 
-- [ ] 3. Record which group rule decided: `score.trace_group`
+- [x] 3. Record which group rule decided: `score.trace_group`
   Files:
     - Modify: `jobscout/s02_score/score.py` (`group`, line 40)
     - Test: `tests/test_score.py`
