@@ -40,6 +40,18 @@ def test_detect_block_fixtures():
     assert linkedin.detect_block(
         html("recommended.html"), "https://www.linkedin.com/jobs/collections/recommended/"
     ) == "ok"
+    assert linkedin.detect_block(
+        html("recommended_invisible_recaptcha.html"),
+        "https://www.linkedin.com/jobs/collections/recommended/",
+    ) == "ok"
+    assert linkedin.detect_block(
+        html("captcha_visible_and_invisible.html"), "https://www.linkedin.com/uas/login"
+    ) == "captcha"
+    assert linkedin.detect_block(
+        '<iframe title="recaptcha challenge expires in two minutes" '
+        'src="https://www.google.com/recaptcha/api2/bframe?k=x"></iframe>',
+        FEED,
+    ) == "captcha"
 
 
 def test_can_act_pause_and_cap(monkeypatch, tmp_path):

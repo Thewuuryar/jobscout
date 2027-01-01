@@ -50,7 +50,7 @@ Previous: [14. jobscout: per-source sync, score buttons, new sources, and a sort
   Risk: none.
   Escalate if: `origin/main` is not at or after `086084b`, or `docs/plans/15-*.md` already exists.
 
-- [ ] 2. Don't treat LinkedIn's invisible reCAPTCHA as a captcha
+- [x] 2. Don't treat LinkedIn's invisible reCAPTCHA as a captcha
   Files:
     - Modify: `jobscout/s01_collect/sources/linkedin.py` (`_CAPTCHA_IFRAME` line 186, `detect_block` 202–224)
     - Create: `tests/fixtures/linkedin/recommended_invisible_recaptcha.html`

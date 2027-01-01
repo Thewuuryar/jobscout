@@ -183,7 +183,8 @@ def banner(now=None) -> list[str]:
 
 # --- block detection -----------------------------------------------------------------------
 
-_CAPTCHA_IFRAME = re.compile(r"<iframe\b[^>]*(?:recaptcha|hcaptcha|captcha)", re.I)
+_CAPTCHA_IFRAME = re.compile(r"<iframe\b[^>]*(?:recaptcha|hcaptcha|captcha)[^>]*>", re.I)
+_INVISIBLE = re.compile(r"size=invisible", re.I)
 _CAPTCHA_FORM = re.compile(r"<form\b[^>]*captcha", re.I)
 _CHALLENGE_FORM = re.compile(r"<form\b[^>]*challenge", re.I)
 _PIN_INPUT = re.compile(
@@ -199,13 +200,20 @@ def has_pin_input(html) -> bool:
     return bool(_PIN_INPUT.search(html))
 
 
+def _visible_captcha(html) -> bool:
+    """A captcha iframe the person has to see. LinkedIn loads an invisible reCAPTCHA
+    (src has size=invisible) on normal pages; that alone is not a block."""
+    return any(not _INVISIBLE.search(m.group(0)) for m in _CAPTCHA_IFRAME.finditer(html))
+
+
 def detect_block(html, url) -> str:
     """"captcha", "checkpoint", "login" or "ok", checked in that order."""
     path = re.sub(r"^https?://[^/]+", "", url or "").lower()
     pin = has_pin_input(html)
-    # a captcha iframe or form, or a challenge form on the challenge URL that has no PIN box
+    # a visible captcha iframe (invisible reCAPTCHA iframes don't count) or form, or a
+    # challenge form on the challenge URL that has no PIN box
     if (
-        _CAPTCHA_IFRAME.search(html)
+        _visible_captcha(html)
         or _CAPTCHA_FORM.search(html)
         or (
             _CHALLENGE_FORM.search(html)
