@@ -139,6 +139,8 @@ Top applicant needs LinkedIn Premium. When LinkedIn redirects it to a Premium pa
 
 To check the setup, run `docker exec -it jobscout python -m jobscout.app.cli smoke --linkedin`. It runs only this check, and it works before you enable LinkedIn. It logs in both accounts, reads one Recommended page with main (no job pages), then prints the card count and each account's state, for example `main: ok` or `mock: needs_pin (...)`. An account without credentials shows `not configured`. A paused account is reported and skipped. It saves no jobs and changes no settings; it only updates the account state. Exit code 0 means every configured account is `ok` and at least one card was found. Open `/linkedin` when it tells you to enter a PIN.
 
+To see what JobScout gets from a LinkedIn page, run `docker exec -it jobscout python -m jobscout.app.cli linkedin-capture jobs` (or `own-search`, or a full LinkedIn URL with `--name NAME`). It logs in as main, opens the page, waits 15 s, and saves it as `/linkedin/main-capture-NAME.html` (on the server `/opt/stacks/jobscout/linkedin/`). It also prints counts of a few job markers. It counts as one page against `linkedin.main_pages_per_day`. Don't commit captures: they contain your name and session data.
+
 `/opt/stacks/jobscout/linkedin` is not backed up. After a restore, logging in again takes about two minutes.
 
 Terms of service: you accept the risk that LinkedIn's terms do not allow automated access and may restrict an account. The tool uses only these two accounts, never solves captchas and never imports cookies from other tools.

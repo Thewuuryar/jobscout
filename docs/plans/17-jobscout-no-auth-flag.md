@@ -6,7 +6,7 @@ Goal: setting `JOBSCOUT_NO_AUTH=1` turns off the web login (HTTP basic auth, `AP
 Project: /home/openchamber/workspaces/jobscout
 Branch: agent/jobscout-no-auth-flag
 Base: origin/main (at or after `1b51f4a`, the plan 16 merge)
-Previous: [16. jobscout: transparent scoring, a query tester, verdicts with reasons, and suggested adjustments](16-jobscout-score-transparency.md) · Next: none · Index: [_index.md](_index.md)
+Previous: [16. jobscout: transparent scoring, a query tester, verdicts with reasons, and suggested adjustments](16-jobscout-score-transparency.md) · Next: [18. jobscout: LinkedIn main reads the new job lists and its own search](18-jobscout-linkedin-search-results.md) · Index: [_index.md](_index.md)
 
 ## Context
 - **Where this file lives:** it starts as `/home/openchamber/.opencode/plan/plan-no-auth-flag.md`. Step 1 copies it to `docs/plans/17-jobscout-no-auth-flag.md`. After that, edit and tick only the repo copy.

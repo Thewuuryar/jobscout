@@ -203,7 +203,7 @@ class Models(Model):
 
 class Linkedin(Model):
     enabled: bool = False
-    main_pages_per_day: int = 5
+    main_pages_per_day: int = 10
     mock_lookups_per_day: int = 40
 
 
