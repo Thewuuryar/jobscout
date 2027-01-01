@@ -144,7 +144,7 @@ Previous: [14. jobscout: per-source sync, score buttons, new sources, and a sort
   Risk: `test_collect_main_top_applicant_premium` or another test uses a collection page without cards and now gets an extra `problems` entry. It only matters if that test asserts on `info` equality.
   Escalate if: a test asserts `info == {...}` exactly and fails. Report which test instead of changing its expected value without a reason.
 
-- [ ] 5. Keep a dated copy of every saved page
+- [x] 5. Keep a dated copy of every saved page
   Files:
     - Modify: `jobscout/s01_collect/sources/linkedin.py` (`_save_page` 252–261, the two `_save_page(page, account, "blocked")` calls in `_load` 489 and 492)
     - Modify: `README.md` (`## LinkedIn`, the `Pauses:` paragraph, line 130)

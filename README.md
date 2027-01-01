@@ -127,7 +127,7 @@ Caps and delays:
 - Each account has a daily cap in the settings: `linkedin.main_pages_per_day` (collection pages) and `linkedin.mock_lookups_per_day` (apply-link lookups). Days are counted in Pacific time.
 - The tool waits a random 1.5–3 s per card, 3–5 s after a page load, 2–4 s between pages, 5–8 s between collections and 2 s between apply-link lookups. After an HTTP 429 it waits 60–120 s and tries once more.
 
-Pauses: a captcha, a checkpoint or a second HTTP 429 pauses that account for 24 hours. Every page then shows a banner, and the `/linkedin` page has a **Resume now** button. The tool never solves a captcha. A captcha or checkpoint pause saves the page as /linkedin/<account>-blocked.html (on the server /opt/stacks/jobscout/linkedin/), with its URL on the first line, so you can check whether the block was real.
+Pauses: a captcha, a checkpoint or a second HTTP 429 pauses that account for 24 hours. Every page then shows a banner, and the `/linkedin` page has a **Resume now** button. The tool never solves a captcha. A captcha or checkpoint pause saves the page as /linkedin/<account>-blocked.html (on the server /opt/stacks/jobscout/linkedin/), with its URL on the first line, so you can check whether the block was real. LinkedIn loads an invisible reCAPTCHA on normal pages; that alone doesn't count as a captcha. A Recommended or Top applicant page that shows no job cards is saved as /linkedin/main-no-cards.html and listed as a run error. Every saved page is also kept in /linkedin/saved/ with the time in its name (the newest 10 per kind).
 
 A run lists every enabled LinkedIn account that is paused or failed to log in as an error (for example linkedin_main: paused (captcha shown)), so the run shows as error until the account is ok again.
 

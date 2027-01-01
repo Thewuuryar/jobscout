@@ -212,6 +212,24 @@ def test_ensure_login_captcha_saves_page(monkeypatch, tmp_path):
     assert linkedin.get_state(conn, "main")["state"] == "paused"
     saved = (tmp_path / "li" / "main-blocked.html").read_text()
     assert saved.startswith("<!-- url: https://www.linkedin.com/feed/ -->")
+    assert len(list((tmp_path / "li" / "saved").glob("main-blocked-*.html"))) == 1
+
+
+def test_save_page_keeps_dated_copies(monkeypatch, tmp_path):
+    setup_env(monkeypatch, tmp_path)
+
+    class Page:
+        url = FEED
+
+        def content(self):
+            return "<p>x</p>"
+
+    for i in range(12):
+        linkedin._save_page(Page(), "main", "blocked", now=NOW + timedelta(minutes=i))
+    assert (tmp_path / "li" / "main-blocked.html").exists()
+    names = sorted(p.name for p in (tmp_path / "li" / "saved").glob("main-blocked-*.html"))
+    assert len(names) == 10
+    assert names[0] == "main-blocked-20261230T180200Z.html"
 
 
 def test_ensure_login_pin(monkeypatch, tmp_path):
