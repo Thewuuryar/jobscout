@@ -195,7 +195,7 @@ Previous: [15. jobscout: LinkedIn false captcha, wait for job cards, and keep ev
   Risk: rescore with `keep_on_fail` must still leave a failed job untouched; the existing rescore tests cover it.
   Escalate if: a `decide.run` fake other than `tests/test_linkedin.py:604` rejects the `trace` keyword.
 
-- [ ] 7. Reject or mark as match with a reason
+- [x] 7. Reject or mark as match with a reason
   Files:
     - Modify: `jobscout/app/web/app.py` (new routes after `job_ask`; `_detail` line 266)
     - Modify: `jobscout/app/runner.py` (`rescore`, the SELECT at line 250)

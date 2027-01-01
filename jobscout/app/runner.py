@@ -245,13 +245,14 @@ def score_all_unscored(conn, settings, deadline, matched):
 
 
 def rescore(conn, settings, deadline, matched):
-    """Rescore every scored job except applied and rejected. Returns (scored, failed, left).
+    """Rescore every scored job except applied, rejected and jobs with a verdict.
+    Returns (scored, failed, left).
 
     A failed model call leaves the row as it was. `left` counts jobs not reached by the deadline."""
     ids = [
         r[0] for r in conn.execute(
             "SELECT id FROM jobs WHERE (score_json IS NOT NULL OR grp='unscored') "
-            "AND status NOT IN ('applied','rejected') ORDER BY id"
+            "AND status NOT IN ('applied','rejected') AND verdict IS NULL ORDER BY id"
         )
     ]
     scored = failed = 0

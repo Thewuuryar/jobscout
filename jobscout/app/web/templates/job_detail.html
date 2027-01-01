@@ -19,6 +19,20 @@
   </select>
 </p>
 
+<h2>Your verdict</h2>
+{% if j.verdict %}
+<p><strong>{{ "Rejected" if j.verdict == "reject" else "Marked as match" }}</strong> on {{ j.verdict_at }}: {{ j.verdict_reason }}</p>
+<form method="post" action="/jobs/{{ j.id }}/verdict/clear">
+  <button type="submit">Clear verdict</button>
+</form>
+{% endif %}
+<form method="post" action="/jobs/{{ j.id }}/verdict">
+  <textarea name="reason" rows="3" cols="80" required placeholder="Why? For example: needs on-call every week; title fits but it is a Windows shop">{{ j.verdict_reason or "" }}</textarea><br>
+  <button name="verdict" value="reject">Reject</button>
+  <button name="verdict" value="match">Mark as match</button>
+</form>
+<p><small>Moves the job to skip or match. Rescore all leaves it there. Analyze scoring uses your reason.</small></p>
+
 <p><a href="/jobs/{{ j.id }}/tailor" role="button">Tailor</a></p>
 
 {% if error %}<p style="color:#b00"><strong>Ask LLM failed:</strong> {{ error }}</p>{% endif %}

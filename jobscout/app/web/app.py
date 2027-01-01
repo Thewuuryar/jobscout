@@ -269,6 +269,9 @@ def _detail(request, row, error=None):
     view["grp"] = row["grp"]
     view["review_reason"] = row["review_reason"]
     view["llm_note"] = row["llm_note"]
+    view["verdict"] = row["verdict"]
+    view["verdict_reason"] = row["verdict_reason"]
+    view["verdict_at"] = row["verdict_at"]
     return templates.TemplateResponse(
         request,
         "job_detail.html",
@@ -319,6 +322,56 @@ def job_ask(request: Request, job_id: int):
                 grp, reason, json.dumps(code), json.dumps(decision), note,
                 score.trace_json(steps, call), job_id,
             ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return RedirectResponse(f"/jobs/{job_id}", status_code=303)
+
+
+@protected.post("/jobs/{job_id}/verdict")
+def job_verdict(job_id: int, verdict: str = Form(""), reason: str = Form("")):
+    if verdict not in ("reject", "match"):
+        raise HTTPException(status_code=400, detail="invalid verdict")
+    reason = reason.strip()
+    if not reason:
+        raise HTTPException(status_code=400, detail="a reason is required")
+    conn = db.connect()
+    try:
+        row = conn.execute("SELECT id FROM jobs WHERE id=?", (job_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="no such job")
+        conn.execute(
+            "UPDATE jobs SET verdict=?, verdict_reason=?, verdict_at=?, grp=?, "
+            "review_reason=NULL WHERE id=?",
+            (
+                verdict, reason, datetime.now(timezone.utc).isoformat(),
+                "skip" if verdict == "reject" else "match", job_id,
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return RedirectResponse(f"/jobs/{job_id}", status_code=303)
+
+
+@protected.post("/jobs/{job_id}/verdict/clear")
+def job_verdict_clear(job_id: int):
+    conn = db.connect()
+    try:
+        row = conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="no such job")
+        cfg = settings.load_settings(conn)
+        code = _loads(row["score_json"])
+        if code:
+            grp, reason, _ = score.trace_group(code, _loads(row["decision_json"]), cfg)
+        else:
+            grp, reason = "unscored", None
+        conn.execute(
+            "UPDATE jobs SET verdict=NULL, verdict_reason=NULL, verdict_at=NULL, "
+            "grp=?, review_reason=? WHERE id=?",
+            (grp, reason, job_id),
         )
         conn.commit()
     finally:
