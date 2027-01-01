@@ -368,9 +368,9 @@ def job_ask(request: Request, job_id: int):
         row = conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="no such job")
-        if row["grp"] != "review":
-            raise HTTPException(status_code=400, detail="job is not in review")
         cfg = settings.load_settings(conn)
+        if not cfg.ai_enabled:
+            raise HTTPException(status_code=403, detail="AI is off")
         job = dict(row)
         code = _loads(row["score_json"]) or score.code_score(job, cfg)
         call = {}
@@ -379,6 +379,8 @@ def job_ask(request: Request, job_id: int):
         except decide.EscalationError as e:
             return _detail(request, row, error=str(e))
         grp, reason, steps = score.trace_group(code, decision, cfg)
+        if row["verdict"]:
+            grp, reason = row["grp"], row["review_reason"]
         conn.execute(
             "UPDATE jobs SET grp=?, review_reason=?, score_json=?, decision_json=?, "
             "llm_note=?, trace_json=? WHERE id=?",

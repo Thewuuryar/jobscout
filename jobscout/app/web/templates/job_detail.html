@@ -38,11 +38,10 @@
 {% if error %}<p style="color:#b00"><strong>Ask LLM failed:</strong> {{ error }}</p>{% endif %}
 
 {% if j.review_reason %}<p>Review reason: {{ j.review_reason }}</p>{% endif %}
-{% if j.grp == "review" %}
 <form method="post" action="/jobs/{{ j.id }}/ask">
-  <button type="submit">Ask LLM</button>
+  <button type="submit">Ask the model</button>
 </form>
-{% endif %}
+<small>One call to the escalation model; it re-answers the questions and regroups the job unless you gave a verdict.</small>
 {% if j.llm_note %}<p>LLM note: {{ j.llm_note }}</p>{% endif %}
 
 <h2>Code score</h2>

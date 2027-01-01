@@ -231,7 +231,7 @@ Previous: [15. jobscout: LinkedIn false captcha, wait for job cards, and keep ev
   Risk: none beyond escaping, which the tests pin.
   Escalate if: `load_settings` raises in an existing detail-page test (it shouldn't; the fallback covers it).
 
-- [ ] 9. Make "Ask the model" available on every job
+- [x] 9. Make "Ask the model" available on every job
   Files:
     - Modify: `jobscout/app/web/app.py` (`job_ask`, lines 297–322)
     - Modify: `jobscout/app/web/templates/job_detail.html` (the `{% if j.grp == "review" %}` form, lines 27–31)
