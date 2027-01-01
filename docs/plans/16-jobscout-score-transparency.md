@@ -282,7 +282,7 @@ Previous: [15. jobscout: LinkedIn false captcha, wait for job cards, and keep ev
   Risk: 20 AI calls in one request can take a few minutes; the route is sync and runs in the threadpool, so other pages stay up. The sort script uses `th.cellIndex`, so the new first column shifts headers and cells together.
   Escalate if: neither form of the `ids` parameter parses repeated fields.
 
-- [ ] 12. Add the test engine: run settings against saved jobs without saving
+- [x] 12. Add the test engine: run settings against saved jobs without saving
   Files:
     - Create: `jobscout/s02_score/tester.py`
     - Create: `tests/test_tester.py`
