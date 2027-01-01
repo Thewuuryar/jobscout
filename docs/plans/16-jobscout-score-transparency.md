@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 # 16. jobscout: transparent scoring, a query tester, verdicts with reasons, and suggested adjustments
 Goal: every scored job shows how it was scored (the query sent, the model's raw output, each group rule); the person can reject a job or mark it as a match with a written reason; the person can edit the scoring settings and model query and test them on saved jobs before saving; and an Analyze page uses verdicts, labels and status changes to suggest changes (algorithm first, one LLM call on request); and a global AI switch falls back to code-only matching and code-only tailoring, with code-only matching tuned against the person's signals and, on request, the AI's groups.
@@ -417,7 +417,7 @@ Previous: [15. jobscout: LinkedIn false captcha, wait for job cards, and keep ev
   Risk: none; add plain text and code spans only, no new links.
   Escalate if: `tests/test_docs_links.py` checks CONTEXT.md content that the new text breaks.
 
-- [ ] 18. Close the plan and open the PR
+- [x] 18. Close the plan and open the PR
   Files:
     - Modify: `docs/plans/16-jobscout-score-transparency.md` (front matter and ticks)
     - Modify: `docs/plans/_index.md` (regenerated)
