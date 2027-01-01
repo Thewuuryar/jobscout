@@ -84,7 +84,7 @@ Previous: [14. jobscout: per-source sync, score buttons, new sources, and a sort
   Risk: `[^>]*` stops at a `>` inside an attribute value. The real tags have none. A missed `size=invisible` makes a page count as captcha, which is the old, safe behavior.
   Escalate if: any existing test that expects `"captcha"` now gets something else.
 
-- [ ] 3. Wait for job cards before checking and reading a collection page
+- [x] 3. Wait for job cards before checking and reading a collection page
   Files:
     - Modify: `jobscout/s01_collect/sources/linkedin.py` (constants near line 40, `_load` 469–498, `collect_main` 552)
     - Modify: `jobscout/app/cli.py` (`_smoke_account`, the `linkedin._load(...)` call at line 101)

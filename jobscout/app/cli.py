@@ -98,7 +98,8 @@ def _smoke_account(conn, settings, account, sleep, browser):
         with browser(account) as context:
             page = context.new_page()
             if linkedin.ensure_login(page, account, conn, sleep=wait) and account == "main":
-                if linkedin._load(page, linkedin.COLLECTIONS[0][1], conn, sleep, count=True):
+                if linkedin._load(page, linkedin.COLLECTIONS[0][1], conn, sleep, count=True,
+                                  ready=linkedin.CARD_SELECTOR):
                     cards = len(linkedin.parse_cards(page.content()))
     except Exception as e:
         return f"error ({e})", 0

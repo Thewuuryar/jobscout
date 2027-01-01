@@ -481,6 +481,37 @@ def test_collect_main_captcha_on_job_page_keeps_earlier_jobs(monkeypatch, tmp_pa
     assert linkedin.get_state(conn, "main")["state"] == "paused"
 
 
+LOADING = '<html class="app-loader--default"><body><div class="scaffold-layout"></div></body></html>'
+
+
+def test_collect_main_waits_for_cards(monkeypatch, tmp_path):
+    class WaitPage(NetPage):
+        calls = []
+        urls = []
+
+        def wait_for_selector(self, selector, state=None, timeout=None):
+            self.calls.append((selector, state, timeout))
+            self.urls.append(self.url)
+            if self.url == REC:
+                self._html = html("recommended.html")
+
+    conn, cfg = main_env(monkeypatch, tmp_path)
+    page = WaitPage(ok_routes(**{REC: [(200, REC, LOADING)]}))
+    assert len(run_main(conn, cfg, page)) == 6
+    assert page.calls == [(linkedin.CARD_SELECTOR, "attached", 15000)] * 2
+    assert page.urls == [REC, TOP]
+    assert not any(u.startswith(VIEW) for u in page.urls)
+
+
+def test_collect_main_wait_timeout_still_reads(monkeypatch, tmp_path):
+    class TimeoutPage(NetPage):
+        def wait_for_selector(self, selector, state=None, timeout=None):
+            raise TimeoutError(selector)
+
+    conn, cfg = main_env(monkeypatch, tmp_path)
+    assert len(run_main(conn, cfg, TimeoutPage(ok_routes()))) == 6
+
+
 def test_collect_main_login_block_needs_login(monkeypatch, tmp_path):
     conn, cfg = main_env(monkeypatch, tmp_path)
     page = NetPage(ok_routes(**{REC: [(200, "https://www.linkedin.com/authwall", "<p>x</p>")]}))

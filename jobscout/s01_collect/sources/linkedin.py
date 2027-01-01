@@ -42,6 +42,9 @@ AFTER_LOAD_DELAY = (3, 5)
 BETWEEN_PAGES_DELAY = (2, 4)
 BETWEEN_COLLECTIONS_DELAY = (5, 8)
 RETRY_429_DELAY = (60, 120)
+# LinkedIn renders the job cards after `load`; wait for the first one before reading the page
+CARD_SELECTOR = "li[data-occludable-job-id]"
+READY_WAIT_MS = 15_000
 BETWEEN_LOOKUPS_DELAY = 2
 QUEUE_KEY = "li_lookup_queue"
 # login form fields; the old page has #username, the React page only autocomplete/type
@@ -475,12 +478,13 @@ def _wait(sleep, rng):
 
 
 def _load(page, url, conn, sleep, count=False, now=None, account="main",
-          after=AFTER_LOAD_DELAY) -> bool:
+          after=AFTER_LOAD_DELAY, ready=None) -> bool:
     """Open url as `account`. False means stop (the account is paused or needs login).
 
     A 429 waits 60-120 s and retries once; a second 429 pauses. Every page is checked with
     detect_block before it is read. `count` charges the page against the daily cap; `after` is
-    the (min, max) wait after the load, or None for no wait."""
+    the (min, max) wait after the load, or None for no wait. `ready` is a CSS selector to wait
+    for before the page is checked."""
     resp = page.goto(url)
     if count:
         record_action(conn, account, now=now)
@@ -492,6 +496,13 @@ def _load(page, url, conn, sleep, count=False, now=None, account="main",
             return False
     if after:
         _wait(sleep, after)
+    if ready:
+        wait_for = getattr(page, "wait_for_selector", None)
+        if wait_for is not None:
+            try:
+                wait_for(ready, state="attached", timeout=READY_WAIT_MS)
+            except Exception:
+                log.info("linkedin %s: %s not found after %d s", account, ready, READY_WAIT_MS // 1000)
     kind = detect_block(page.content(), page.url)
     if kind == "captcha":
         _save_page(page, account, "blocked")
@@ -557,7 +568,7 @@ def collect_main(conn, settings, info=None, sleep=time.sleep, browser=None, now=
                 _wait(sleep, BETWEEN_COLLECTIONS_DELAY)
             if not can_act(conn, "main", settings, now):
                 break
-            if not _load(page, url, conn, sleep, count=True, now=now):
+            if not _load(page, url, conn, sleep, count=True, now=now, ready=CARD_SELECTOR):
                 return jobs
             if "premium" in (page.url or "").lower():
                 if info is not None:
