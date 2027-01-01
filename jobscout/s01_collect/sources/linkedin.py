@@ -30,6 +30,7 @@ PACIFIC = ZoneInfo("America/Los_Angeles")
 PAUSE = timedelta(hours=24)
 PIN_WAIT_S = 600
 PIN_POLL_S = 5
+SAVED_KEEP = 10
 BASE_URL = "https://www.linkedin.com"
 # (name, url): the only two pages the main account reads
 COLLECTIONS = (
@@ -42,6 +43,9 @@ AFTER_LOAD_DELAY = (3, 5)
 BETWEEN_PAGES_DELAY = (2, 4)
 BETWEEN_COLLECTIONS_DELAY = (5, 8)
 RETRY_429_DELAY = (60, 120)
+# LinkedIn renders the job cards after `load`; wait for the first one before reading the page
+CARD_SELECTOR = "li[data-occludable-job-id]"
+READY_WAIT_MS = 15_000
 BETWEEN_LOOKUPS_DELAY = 2
 QUEUE_KEY = "li_lookup_queue"
 # login form fields; the old page has #username, the React page only autocomplete/type
@@ -183,7 +187,8 @@ def banner(now=None) -> list[str]:
 
 # --- block detection -----------------------------------------------------------------------
 
-_CAPTCHA_IFRAME = re.compile(r"<iframe\b[^>]*(?:recaptcha|hcaptcha|captcha)", re.I)
+_CAPTCHA_IFRAME = re.compile(r"<iframe\b[^>]*(?:recaptcha|hcaptcha|captcha)[^>]*>", re.I)
+_INVISIBLE = re.compile(r"size=invisible", re.I)
 _CAPTCHA_FORM = re.compile(r"<form\b[^>]*captcha", re.I)
 _CHALLENGE_FORM = re.compile(r"<form\b[^>]*challenge", re.I)
 _PIN_INPUT = re.compile(
@@ -199,13 +204,20 @@ def has_pin_input(html) -> bool:
     return bool(_PIN_INPUT.search(html))
 
 
+def _visible_captcha(html) -> bool:
+    """A captcha iframe the person has to see. LinkedIn loads an invisible reCAPTCHA
+    (src has size=invisible) on normal pages; that alone is not a block."""
+    return any(not _INVISIBLE.search(m.group(0)) for m in _CAPTCHA_IFRAME.finditer(html))
+
+
 def detect_block(html, url) -> str:
     """"captcha", "checkpoint", "login" or "ok", checked in that order."""
     path = re.sub(r"^https?://[^/]+", "", url or "").lower()
     pin = has_pin_input(html)
-    # a captcha iframe or form, or a challenge form on the challenge URL that has no PIN box
+    # a visible captcha iframe (invisible reCAPTCHA iframes don't count) or form, or a
+    # challenge form on the challenge URL that has no PIN box
     if (
-        _CAPTCHA_IFRAME.search(html)
+        _visible_captcha(html)
         or _CAPTCHA_FORM.search(html)
         or (
             _CHALLENGE_FORM.search(html)
@@ -249,16 +261,29 @@ def _fail(conn, account, reason):
     return False
 
 
-def _save_page(page, account, kind="login-failed"):
-    """Save the page HTML next to the profiles to help fix selectors. Returns the path or None."""
+def _save_page(page, account, kind="login-failed", now=None):
+    """Save the page HTML next to the profiles to help fix selectors. Returns the path or None.
+
+    The same text is also kept in saved/ with the UTC time in its name; only the newest
+    SAVED_KEEP copies per kind stay. A failure in the dated copy is logged and ignored.
+    """
     try:
         path = profile_dir(account).parent / f"{account}-{kind}.html"
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(f"<!-- url: {page.url} -->\n" + page.content())
-        return path
+        text = f"<!-- url: {page.url} -->\n" + page.content()
+        path.write_text(text)
     except Exception:
         log.exception("linkedin %s: could not save the login page", account)
         return None
+    try:
+        saved = path.parent / "saved"
+        saved.mkdir(exist_ok=True)
+        (saved / f"{account}-{kind}-{_now(now):%Y%m%dT%H%M%SZ}.html").write_text(text)
+        for old in sorted(saved.glob(f"{account}-{kind}-*.html"))[:-SAVED_KEEP]:
+            old.unlink()
+    except Exception:
+        log.exception("linkedin %s: could not keep a dated copy of the page", account)
+    return path
 
 
 def ensure_login(page, account, conn, sleep=time.sleep) -> bool:
@@ -467,12 +492,13 @@ def _wait(sleep, rng):
 
 
 def _load(page, url, conn, sleep, count=False, now=None, account="main",
-          after=AFTER_LOAD_DELAY) -> bool:
+          after=AFTER_LOAD_DELAY, ready=None) -> bool:
     """Open url as `account`. False means stop (the account is paused or needs login).
 
     A 429 waits 60-120 s and retries once; a second 429 pauses. Every page is checked with
     detect_block before it is read. `count` charges the page against the daily cap; `after` is
-    the (min, max) wait after the load, or None for no wait."""
+    the (min, max) wait after the load, or None for no wait. `ready` is a CSS selector to wait
+    for before the page is checked."""
     resp = page.goto(url)
     if count:
         record_action(conn, account, now=now)
@@ -484,12 +510,21 @@ def _load(page, url, conn, sleep, count=False, now=None, account="main",
             return False
     if after:
         _wait(sleep, after)
+    if ready:
+        wait_for = getattr(page, "wait_for_selector", None)
+        if wait_for is not None:
+            try:
+                wait_for(ready, state="attached", timeout=READY_WAIT_MS)
+            except Exception:
+                log.info("linkedin %s: %s not found after %d s", account, ready, READY_WAIT_MS // 1000)
     kind = detect_block(page.content(), page.url)
     if kind == "captcha":
-        _save_page(page, account, "blocked")
+        path = _save_page(page, account, "blocked", now=now)
+        log.warning("linkedin %s: %s at %s; page saved to %s", account, kind, page.url, path)
         pause(conn, account, "captcha shown", now=now)
     elif kind == "checkpoint":
-        _save_page(page, account, "blocked")
+        path = _save_page(page, account, "blocked", now=now)
+        log.warning("linkedin %s: %s at %s; page saved to %s", account, kind, page.url, path)
         pause(conn, account, "unexpected checkpoint", now=now)
     elif kind == "login":
         state = get_state(conn, account)
@@ -528,7 +563,8 @@ def collect_main(conn, settings, info=None, sleep=time.sleep, browser=None, now=
     Runs only when linkedin is enabled, both LINKEDIN_MAIN_* variables are set and the account
     can act. Up to `main_pages_per_day` pages in total, counting each collection page against
     the cap (job view pages are not counted). `info` (a dict) receives notes such as
-    info["top_applicant"] = "premium required". `browser(account)` is a context manager
+    info["top_applicant"] = "premium required"; info["problems"] (a list) receives one line per
+    collection page that gave no cards. `browser(account)` is a context manager
     yielding a Playwright-like context (tests inject a fake)."""
     email, password = _creds("main")
     if not (settings.linkedin.enabled and email and password):
@@ -549,13 +585,20 @@ def collect_main(conn, settings, info=None, sleep=time.sleep, browser=None, now=
                 _wait(sleep, BETWEEN_COLLECTIONS_DELAY)
             if not can_act(conn, "main", settings, now):
                 break
-            if not _load(page, url, conn, sleep, count=True, now=now):
+            if not _load(page, url, conn, sleep, count=True, now=now, ready=CARD_SELECTOR):
                 return jobs
             if "premium" in (page.url or "").lower():
                 if info is not None:
                     info[name] = "premium required"
                 continue
             cards = parse_cards(page.content())
+            if not cards:
+                path = _save_page(page, "main", "no-cards")
+                log.warning("linkedin main: no job cards on %s; page saved to %s", name, path)
+                if info is not None:
+                    info.setdefault("problems", []).append(
+                        f"no job cards on {name} (page saved to {path})"
+                    )
             _wait(sleep, BETWEEN_PAGES_DELAY)
             for card in cards:
                 if card["id"] in known:

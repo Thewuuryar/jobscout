@@ -143,6 +143,31 @@ def test_smoke_linkedin_captcha_on_recommended_page(monkeypatch, tmp_path, capsy
     assert "recommended cards: 0" in out and "main: paused (captcha shown)" in out
 
 
+def test_smoke_linkedin_no_cards_saves_page(monkeypatch, tmp_path, capsys):
+    env(monkeypatch, tmp_path)
+
+    class Page(SmokePage):
+        def goto(self, url):
+            super().goto(url)
+            if url == REC:
+                self.url, self._html = REC, html("recommended_loading.html")
+
+    @contextlib.contextmanager
+    def browser(account):
+        class Ctx:
+            def new_page(self):
+                return Page(OK_FEED)
+
+        yield Ctx()
+
+    monkeypatch.setattr(linkedin, "_browser", browser)
+    monkeypatch.setattr(cli.time, "sleep", lambda s: None)
+    assert cli.main(["smoke", "--linkedin"]) == 1
+    out = capsys.readouterr().out
+    assert "recommended cards: 0" in out and "main: ok" in out
+    assert (tmp_path / "li" / "main-no-cards.html").exists()
+
+
 def test_smoke_linkedin_paused_account_skipped(monkeypatch, tmp_path, capsys):
     env(monkeypatch, tmp_path)
     conn = db.connect()

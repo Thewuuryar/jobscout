@@ -40,6 +40,18 @@ def test_detect_block_fixtures():
     assert linkedin.detect_block(
         html("recommended.html"), "https://www.linkedin.com/jobs/collections/recommended/"
     ) == "ok"
+    assert linkedin.detect_block(
+        html("recommended_invisible_recaptcha.html"),
+        "https://www.linkedin.com/jobs/collections/recommended/",
+    ) == "ok"
+    assert linkedin.detect_block(
+        html("captcha_visible_and_invisible.html"), "https://www.linkedin.com/uas/login"
+    ) == "captcha"
+    assert linkedin.detect_block(
+        '<iframe title="recaptcha challenge expires in two minutes" '
+        'src="https://www.google.com/recaptcha/api2/bframe?k=x"></iframe>',
+        FEED,
+    ) == "captcha"
 
 
 def test_can_act_pause_and_cap(monkeypatch, tmp_path):
@@ -200,6 +212,24 @@ def test_ensure_login_captcha_saves_page(monkeypatch, tmp_path):
     assert linkedin.get_state(conn, "main")["state"] == "paused"
     saved = (tmp_path / "li" / "main-blocked.html").read_text()
     assert saved.startswith("<!-- url: https://www.linkedin.com/feed/ -->")
+    assert len(list((tmp_path / "li" / "saved").glob("main-blocked-*.html"))) == 1
+
+
+def test_save_page_keeps_dated_copies(monkeypatch, tmp_path):
+    setup_env(monkeypatch, tmp_path)
+
+    class Page:
+        url = FEED
+
+        def content(self):
+            return "<p>x</p>"
+
+    for i in range(12):
+        linkedin._save_page(Page(), "main", "blocked", now=NOW + timedelta(minutes=i))
+    assert (tmp_path / "li" / "main-blocked.html").exists()
+    names = sorted(p.name for p in (tmp_path / "li" / "saved").glob("main-blocked-*.html"))
+    assert len(names) == 10
+    assert names[0] == "main-blocked-20261230T180200Z.html"
 
 
 def test_ensure_login_pin(monkeypatch, tmp_path):
@@ -469,6 +499,37 @@ def test_collect_main_captcha_on_job_page_keeps_earlier_jobs(monkeypatch, tmp_pa
     assert linkedin.get_state(conn, "main")["state"] == "paused"
 
 
+LOADING = '<html class="app-loader--default"><body><div class="scaffold-layout"></div></body></html>'
+
+
+def test_collect_main_waits_for_cards(monkeypatch, tmp_path):
+    class WaitPage(NetPage):
+        calls = []
+        urls = []
+
+        def wait_for_selector(self, selector, state=None, timeout=None):
+            self.calls.append((selector, state, timeout))
+            self.urls.append(self.url)
+            if self.url == REC:
+                self._html = html("recommended.html")
+
+    conn, cfg = main_env(monkeypatch, tmp_path)
+    page = WaitPage(ok_routes(**{REC: [(200, REC, LOADING)]}))
+    assert len(run_main(conn, cfg, page)) == 6
+    assert page.calls == [(linkedin.CARD_SELECTOR, "attached", 15000)] * 2
+    assert page.urls == [REC, TOP]
+    assert not any(u.startswith(VIEW) for u in page.urls)
+
+
+def test_collect_main_wait_timeout_still_reads(monkeypatch, tmp_path):
+    class TimeoutPage(NetPage):
+        def wait_for_selector(self, selector, state=None, timeout=None):
+            raise TimeoutError(selector)
+
+    conn, cfg = main_env(monkeypatch, tmp_path)
+    assert len(run_main(conn, cfg, TimeoutPage(ok_routes()))) == 6
+
+
 def test_collect_main_login_block_needs_login(monkeypatch, tmp_path):
     conn, cfg = main_env(monkeypatch, tmp_path)
     page = NetPage(ok_routes(**{REC: [(200, "https://www.linkedin.com/authwall", "<p>x</p>")]}))
@@ -501,6 +562,32 @@ def test_collect_main_top_applicant_premium(monkeypatch, tmp_path):
     info = {}
     jobs = run_main(conn, cfg, page, info=info)
     assert len(jobs) == 3 and info == {"top_applicant": "premium required"}
+
+
+def test_collect_main_no_cards_saves_page_and_reports(monkeypatch, tmp_path):
+    conn, cfg = main_env(monkeypatch, tmp_path)
+    page = NetPage(ok_routes(**{REC: [(200, REC, html("recommended_loading.html"))]}))
+    info = {}
+    jobs = run_main(conn, cfg, page, info=info)
+    assert linkedin.get_state(conn, "main")["state"] == "ok"
+    assert len(jobs) == 3
+    saved = tmp_path / "li" / "main-no-cards.html"
+    assert saved.read_text().startswith("<!-- url: " + REC)
+    assert info["problems"] == [f"no job cards on recommended (page saved to {saved})"]
+
+
+def test_collect_linkedin_reports_problems(monkeypatch, tmp_path):
+    conn = setup_env(monkeypatch, tmp_path)
+
+    def fake(conn, settings, info=None, **kw):
+        info["problems"] = ["no job cards on recommended (page saved to x)"]
+        return []
+
+    monkeypatch.setattr(linkedin, "collect_main", fake)
+    errors, info = [], {}
+    assert runner.collect_linkedin(conn, Settings(), errors, info) == []
+    assert errors == ["linkedin_main: no job cards on recommended (page saved to x)"]
+    assert "problems" not in info
 
 
 def test_runner_main_includes_linkedin_jobs(monkeypatch, tmp_path):

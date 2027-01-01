@@ -129,6 +129,8 @@ def collect_linkedin(conn, settings, errors, info):
 
     try:
         jobs = linkedin.collect_main(conn, settings, info)
+        for problem in info.pop("problems", []):
+            errors.append(f"linkedin_main: {problem}")
         for job in jobs:
             job["_collector"] = "linkedin_main"
         return jobs
