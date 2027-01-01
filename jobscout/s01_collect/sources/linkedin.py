@@ -547,7 +547,8 @@ def collect_main(conn, settings, info=None, sleep=time.sleep, browser=None, now=
     Runs only when linkedin is enabled, both LINKEDIN_MAIN_* variables are set and the account
     can act. Up to `main_pages_per_day` pages in total, counting each collection page against
     the cap (job view pages are not counted). `info` (a dict) receives notes such as
-    info["top_applicant"] = "premium required". `browser(account)` is a context manager
+    info["top_applicant"] = "premium required"; info["problems"] (a list) receives one line per
+    collection page that gave no cards. `browser(account)` is a context manager
     yielding a Playwright-like context (tests inject a fake)."""
     email, password = _creds("main")
     if not (settings.linkedin.enabled and email and password):
@@ -575,6 +576,13 @@ def collect_main(conn, settings, info=None, sleep=time.sleep, browser=None, now=
                     info[name] = "premium required"
                 continue
             cards = parse_cards(page.content())
+            if not cards:
+                path = _save_page(page, "main", "no-cards")
+                log.warning("linkedin main: no job cards on %s; page saved to %s", name, path)
+                if info is not None:
+                    info.setdefault("problems", []).append(
+                        f"no job cards on {name} (page saved to {path})"
+                    )
             _wait(sleep, BETWEEN_PAGES_DELAY)
             for card in cards:
                 if card["id"] in known:

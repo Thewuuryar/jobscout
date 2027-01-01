@@ -111,7 +111,7 @@ Previous: [14. jobscout: per-source sync, score buttons, new sources, and a sort
   Risk: the real Premium redirect for Top applicant now waits up to 15 s before it's skipped. Accepted.
   Escalate if: an existing fake needs `wait_for_selector` for its test to pass (that would mean the `getattr` fallback is wrong).
 
-- [ ] 4. Save and report a collection page with no cards
+- [x] 4. Save and report a collection page with no cards
   Files:
     - Modify: `jobscout/s01_collect/sources/linkedin.py` (`collect_main`, after `cards = parse_cards(page.content())` at line 558; docstring)
     - Modify: `jobscout/app/runner.py` (`collect_linkedin`, lines 126–135)

@@ -546,6 +546,32 @@ def test_collect_main_top_applicant_premium(monkeypatch, tmp_path):
     assert len(jobs) == 3 and info == {"top_applicant": "premium required"}
 
 
+def test_collect_main_no_cards_saves_page_and_reports(monkeypatch, tmp_path):
+    conn, cfg = main_env(monkeypatch, tmp_path)
+    page = NetPage(ok_routes(**{REC: [(200, REC, html("recommended_loading.html"))]}))
+    info = {}
+    jobs = run_main(conn, cfg, page, info=info)
+    assert linkedin.get_state(conn, "main")["state"] == "ok"
+    assert len(jobs) == 3
+    saved = tmp_path / "li" / "main-no-cards.html"
+    assert saved.read_text().startswith("<!-- url: " + REC)
+    assert info["problems"] == [f"no job cards on recommended (page saved to {saved})"]
+
+
+def test_collect_linkedin_reports_problems(monkeypatch, tmp_path):
+    conn = setup_env(monkeypatch, tmp_path)
+
+    def fake(conn, settings, info=None, **kw):
+        info["problems"] = ["no job cards on recommended (page saved to x)"]
+        return []
+
+    monkeypatch.setattr(linkedin, "collect_main", fake)
+    errors, info = [], {}
+    assert runner.collect_linkedin(conn, Settings(), errors, info) == []
+    assert errors == ["linkedin_main: no job cards on recommended (page saved to x)"]
+    assert "problems" not in info
+
+
 def test_runner_main_includes_linkedin_jobs(monkeypatch, tmp_path):
     conn = setup_env(monkeypatch, tmp_path)
     conn.close()
