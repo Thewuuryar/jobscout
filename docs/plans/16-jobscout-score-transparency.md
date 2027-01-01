@@ -176,7 +176,7 @@ Previous: [15. jobscout: LinkedIn false captcha, wait for job cards, and keep ev
   Risk: the defaults YAML and the model defaults drift apart; `test_defaults_validate` catches it.
   Escalate if: `save_settings` rejects the text `set_ai_enabled` builds from a valid saved text.
 
-- [ ] 6. Record the model call and store a trace for every scored job
+- [x] 6. Record the model call and store a trace for every scored job
   Files:
     - Modify: `jobscout/s02_score/decide.py` (`run`, `escalate`)
     - Modify: `jobscout/app/runner.py` (`_score_rows`, lines 180–209)

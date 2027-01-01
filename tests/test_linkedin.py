@@ -601,7 +601,7 @@ def test_runner_main_includes_linkedin_jobs(monkeypatch, tmp_path):
                 linkedin.parse_cards(html("recommended.html"))]
 
     monkeypatch.setattr(linkedin, "collect_main", fake)
-    monkeypatch.setattr(runner.decide, "run", lambda job, code, settings: None)
+    monkeypatch.setattr(runner.decide, "run", lambda job, code, settings, **kw: None)
     assert runner.main() == 0
     conn = runner.db.connect()
     summary = json.loads(conn.execute("SELECT summary_json FROM runs").fetchone()[0])

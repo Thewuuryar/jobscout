@@ -111,10 +111,11 @@ ESCALATION_SYSTEM = (
 )
 
 
-def escalate(job, code, settings, client=None):
+def escalate(job, code, settings, client=None, trace=None):
     """Ask the escalation chat model about one job.
 
     Returns ({question: {"value", "confidence"}}, note). Raises EscalationError on failure.
+    If `trace` is a dict, it is filled with what was sent and what came back.
     """
     messages = [
         {"role": "system", "content": ESCALATION_SYSTEM},
@@ -123,6 +124,8 @@ def escalate(job, code, settings, client=None):
             "content": f"{build_state(job, settings.query)}\n\nCode score:\n{json.dumps(code)}",
         },
     ]
+    if trace is not None:
+        trace.update(kind="escalation", model=settings.models.escalation, messages=messages)
     client = client or llm.chat_client()
     reply = None
     for attempt in range(2):
@@ -133,13 +136,20 @@ def escalate(job, code, settings, client=None):
                 messages=messages,
             )
         except Exception as e:
+            if trace is not None:
+                trace["error"] = f"LLM call failed: {e}"
             raise EscalationError(f"LLM call failed: {e}") from e
         try:
-            reply = Escalation.model_validate_json(resp.choices[0].message.content or "")
+            content = resp.choices[0].message.content
+            if trace is not None:
+                trace["raw"] = content
+            reply = Escalation.model_validate_json(content or "")
             break
         except (ValidationError, AttributeError, IndexError, TypeError) as e:
             log.error("escalation reply invalid (attempt %d): %s", attempt + 1, e)
     if reply is None:
+        if trace is not None:
+            trace["error"] = "LLM returned invalid JSON twice"
         raise EscalationError("LLM returned invalid JSON twice")
     conf = reply.confidence
     answers = {"fit": reply.fit, "seniority": reply.seniority}
@@ -155,13 +165,17 @@ def escalate(job, code, settings, client=None):
     return decision, reply.note
 
 
-def run(job, code, settings, client=None):
-    """Return {question: {"value", "confidence"}}, or None when the call fails."""
+def run(job, code, settings, client=None, trace=None):
+    """Return {question: {"value", "confidence"}}, or None when the call fails.
+
+    If `trace` is a dict, it is filled with what was sent and what came back."""
     body = {
         "model": settings.models.decisions,
         "state": build_state(job, settings.query),
         "questions": build_questions(job, code, settings.query),
     }
+    if trace is not None:
+        trace.update(kind="decision", endpoint="/v1/systemone", **body)
     url = os.environ.get("LITELLM_BASE_URL", "").rstrip("/") + "/v1/systemone"
     headers = {"Authorization": f"Bearer {os.environ.get('LITELLM_API_KEY', '')}"}
     own = client is None
@@ -169,9 +183,14 @@ def run(job, code, settings, client=None):
     try:
         r = client.post(url, json=body, headers=headers, timeout=60)
         r.raise_for_status()
-        return parse_answers(r.json())
+        data = r.json()
+        if trace is not None:
+            trace["raw"] = data
+        return parse_answers(data)
     except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
         log.error("decision call failed: %s", e)
+        if trace is not None:
+            trace["error"] = str(e)
         return None
     finally:
         if own:

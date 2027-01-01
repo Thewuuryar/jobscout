@@ -306,15 +306,19 @@ def job_ask(request: Request, job_id: int):
         cfg = settings.load_settings(conn)
         job = dict(row)
         code = _loads(row["score_json"]) or score.code_score(job, cfg)
+        call = {}
         try:
-            decision, note = decide.escalate(job, code, cfg)
+            decision, note = decide.escalate(job, code, cfg, trace=call)
         except decide.EscalationError as e:
             return _detail(request, row, error=str(e))
-        grp, reason = score.group(code, decision, cfg)
+        grp, reason, steps = score.trace_group(code, decision, cfg)
         conn.execute(
             "UPDATE jobs SET grp=?, review_reason=?, score_json=?, decision_json=?, "
-            "llm_note=? WHERE id=?",
-            (grp, reason, json.dumps(code), json.dumps(decision), note, job_id),
+            "llm_note=?, trace_json=? WHERE id=?",
+            (
+                grp, reason, json.dumps(code), json.dumps(decision), note,
+                score.trace_json(steps, call), job_id,
+            ),
         )
         conn.commit()
     finally:

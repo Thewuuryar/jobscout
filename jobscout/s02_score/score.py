@@ -1,5 +1,7 @@
 """Code score and group assignment: everything about a job that plain code can decide."""
+import json
 import re
+from datetime import datetime, timezone
 
 from jobscout.s02_score import skills
 from jobscout.s01_collect import filters
@@ -226,6 +228,18 @@ def trace_group_code(code, settings, title) -> tuple[str, None, list[dict]]:
         )
     step("fallthrough", "skip", "no rule matched")
     return "skip", None, steps
+
+
+def trace_json(steps, call=None, mode="ai") -> str:
+    """The stored trace for one scored job: when, how, each rule checked, the model call."""
+    return json.dumps(
+        {
+            "scored_at": datetime.now(timezone.utc).isoformat(),
+            "mode": mode,
+            "steps": steps,
+            "call": call or None,
+        }
+    )
 
 
 def group(code, decision, settings) -> tuple[str, str | None]:

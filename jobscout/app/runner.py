@@ -189,16 +189,19 @@ def _score_rows(conn, settings, rows, matched=None, keep_on_fail=False, deadline
             return scored, failed, True
         job = dict(row)
         code = score.code_score(job, settings)
-        decision = decide.run(job, code, settings)
+        call = {}
+        decision = decide.run(job, code, settings, trace=call)
         if decision is None and keep_on_fail:
             failed += 1
             continue
-        grp, reason = score.group(code, decision, settings)
+        grp, reason, steps = score.trace_group(code, decision, settings)
         conn.execute(
-            "UPDATE jobs SET grp=?, review_reason=?, score_json=?, decision_json=? WHERE id=?",
+            "UPDATE jobs SET grp=?, review_reason=?, score_json=?, decision_json=?, "
+            "trace_json=? WHERE id=?",
             (
                 grp, reason, json.dumps(code),
-                None if decision is None else json.dumps(decision), job["id"],
+                None if decision is None else json.dumps(decision),
+                score.trace_json(steps, call), job["id"],
             ),
         )
         conn.commit()
