@@ -6,7 +6,7 @@ Goal: the main account no longer pauses for LinkedIn's invisible reCAPTCHA on no
 Project: /home/openchamber/workspaces/jobscout
 Branch: agent/jobscout-linkedin-false-captcha
 Base: origin/main (at or after `086084b`, the plan 14 merge)
-Previous: [14. jobscout: per-source sync, score buttons, new sources, and a sortable, filterable jobs page](14-jobscout-sync-sources-jobs-page.md) · Next: none · Index: [_index.md](_index.md)
+Previous: [14. jobscout: per-source sync, score buttons, new sources, and a sortable, filterable jobs page](14-jobscout-sync-sources-jobs-page.md) · Next: [16. jobscout: transparent scoring, a query tester, verdicts with reasons, and suggested adjustments](16-jobscout-score-transparency.md) · Index: [_index.md](_index.md)
 
 ## Context
 - **Where this file lives:** it starts in `/home/openchamber/.opencode/plan/`. Step 1 copies it to `docs/plans/15-jobscout-linkedin-false-captcha.md`. After that, edit and tick only the repo copy.
