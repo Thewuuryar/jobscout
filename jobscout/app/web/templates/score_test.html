@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Score tester{% endblock %}
+{% block content %}
+<h1>Score tester</h1>
+<p>Edit the scoring settings and the model query (the query: block), then run them on saved jobs. A test never changes a job or your settings. Save as default keeps the text; Rescore all on the Jobs page then applies it to existing jobs (jobs with your verdict are skipped).</p>
+{% if saved %}<p>Saved.</p>{% endif %}
+{% if errors %}
+<ul class="errors">
+  {% for e in errors %}<li>{{ e }}</li>{% endfor %}
+</ul>
+{% endif %}
+<form method="post" action="/score/test">
+  <textarea name="text" rows="30" style="font-family: monospace; width: 100%">{{ text }}</textarea>
+  <p>
+    <input name="job_ids" value="{{ form.job_ids }}" placeholder="job ids, for example 12, 15, 40">
+    <select name="grp">
+      <option value="">any group</option>
+      {% for g in groups %}<option value="{{ g }}"{% if form.grp == g %} selected{% endif %}>{{ g }}</option>{% endfor %}
+    </select>
+    <label><input type="checkbox" name="marked" value="1"{% if form.marked %} checked{% endif %}> Only jobs you rejected or marked as match</label>
+    <label>Limit <input type="number" name="limit" value="{{ form.limit }}" min="1" max="20"></label>
+  </p>
+  <p>
+    <select name="mode">
+      <option value="ai"{% if form.mode == "ai" %} selected{% endif %}>AI rules (stored or new model answers)</option>
+      <option value="code"{% if form.mode == "code" %} selected{% endif %}>Code only (code_only: cutoffs and title skip-words)</option>
+    </select>
+    <label><input type="checkbox" name="call_model" value="1"{% if form.call_model %} checked{% endif %}{% if not ai %} disabled{% endif %}> Call the model: sends the query to the model once per job. Off: reuse each job's stored answers, no model calls</label>
+  </p>
+  <p>
+    <button name="action" value="run">Run test</button>
+    <button name="action" value="save" hx-confirm="Save this as the default settings?">Save as default</button>
+  </p>
+</form>
+{% if results is not none %}
+<p>{{ summary.total }} jobs, {{ summary.changed }} changed group, {{ summary.agree }} of {{ summary.marked }} marked jobs agree with your verdict</p>
+<table>
+  <thead><tr><th>Job</th><th>Saved group</th><th>Your verdict</th><th>New group</th><th>Review reason</th></tr></thead>
+  <tbody>
+    {% for r in results %}
+    <tr>
+      <td><a href="/jobs/{{ r.id }}">{{ r.title }}</a>, {{ r.company }}</td>
+      <td>{{ r.saved_grp }}</td>
+      <td>{% if r.verdict %}{{ r.verdict }}{% if r.verdict_reason %}: {{ r.verdict_reason }}{% endif %}{% endif %}</td>
+      <td>{% if r.changed %}<strong>{{ r.new_grp }}</strong>{% else %}{{ r.new_grp }}{% endif %}{% if r.agrees is false %} <span style="color:#b00">disagrees</span>{% endif %}</td>
+      <td>{{ r.review_reason or "" }}</td>
+    </tr>
+    <tr>
+      <td colspan="5">
+        <details>
+          <summary>Details</summary>
+          <table>
+            <thead><tr><th>Rule</th><th>Outcome</th><th>Detail</th></tr></thead>
+            <tbody>
+              {% for s in r.steps %}<tr><td>{{ s.rule }}</td><td>{{ s.outcome }}</td><td>{{ s.detail }}</td></tr>{% endfor %}
+            </tbody>
+          </table>
+          {% if r.call %}
+          <p>Query sent</p>
+          <pre style="white-space:pre-wrap">{{ r.call.state }}</pre>
+          <pre>{{ r.call.questions_text }}</pre>
+          <p>Model output</p>
+          <pre>{{ r.call.raw_text }}</pre>
+          {% endif %}
+          {% if r.error %}<p style="color:#b00">Call failed: {{ r.error }}</p>{% endif %}
+        </details>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

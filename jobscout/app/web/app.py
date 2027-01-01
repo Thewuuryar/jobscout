@@ -3,6 +3,7 @@ import html
 import json
 import logging
 import os
+import re
 import secrets
 import subprocess
 import threading
@@ -20,7 +21,7 @@ from fastapi.templating import Jinja2Templates
 from jobscout.app import runner, scheduler
 from jobscout.s03_tailor import factcheck, render, tailor
 from jobscout.s04_notify import telegram
-from jobscout.s02_score import decide, score
+from jobscout.s02_score import decide, score, tester
 from jobscout._shared import db, settings
 from jobscout.s01_collect import normalize
 from jobscout.s01_collect.sources import linkedin
@@ -777,6 +778,98 @@ def profile_post(request: Request, text: str = Form("")):
     finally:
         conn.close()
     return editor(request, "Profile", "/profile", text, errors, saved=not errors)
+
+
+def _score_test_page(request, text, results=None, summary=None, errors=(), saved=False,
+                     form=None, ai=True):
+    form = form or {
+        "job_ids": "", "grp": "", "marked": False, "limit": 5, "call_model": False,
+        "mode": "ai" if ai else "code",
+    }
+    return templates.TemplateResponse(
+        request,
+        "score_test.html",
+        {
+            "text": text,
+            "results": results,
+            "summary": summary,
+            "errors": list(errors),
+            "saved": saved,
+            "form": form,
+            "groups": GROUPS,
+            "ai": ai,
+        },
+    )
+
+
+@protected.get("/score/test", response_class=HTMLResponse)
+def score_test_get(request: Request):
+    conn = db.connect()
+    try:
+        text = settings.with_query_block(settings.settings_text(conn))
+        ai = settings.load_settings(conn).ai_enabled
+    finally:
+        conn.close()
+    return _score_test_page(request, text, ai=ai)
+
+
+@protected.post("/score/test", response_class=HTMLResponse)
+def score_test_post(
+    request: Request,
+    text: str = Form(""),
+    job_ids: str = Form(""),
+    grp: str = Form(""),
+    marked: str = Form(""),
+    limit: int = Form(5),
+    call_model: str = Form(""),
+    mode: str = Form(""),
+    action: str = Form("run"),
+):
+    if action not in ("prefill", "run", "save"):
+        raise HTTPException(status_code=400, detail="unknown action")
+    if mode not in ("", "ai", "code"):
+        raise HTTPException(status_code=400, detail="unknown mode")
+    conn = db.connect()
+    try:
+        ai = settings.load_settings(conn).ai_enabled
+        mode = mode or ("ai" if ai else "code")
+        form = {
+            "job_ids": job_ids, "grp": grp, "marked": bool(marked), "limit": limit,
+            "call_model": bool(call_model), "mode": mode,
+        }
+        results = summary = None
+        saved = False
+        cfg, errors = settings.parse_settings(text)
+        if action == "prefill":
+            errors = []
+        elif errors:
+            pass
+        elif action == "save":
+            errors = settings.save_settings(conn, text)
+            if not errors:
+                try:
+                    scheduler.reschedule(settings.load_settings(conn))
+                except Exception as e:  # e.g. a bad cron string
+                    log.exception("reschedule failed")
+                    errors = [f"schedule: {e}"]
+            saved = not errors
+        elif call_model and not ai:
+            errors = ["AI is off: untick Call the model"]
+        else:
+            ids = [int(n) for n in re.findall(r"\d+", job_ids)]
+            jobs = tester.pick_jobs(conn, ids or None, grp or None, bool(marked), limit)
+            if not jobs:
+                errors = ["no jobs to test"]
+            else:
+                results = tester.run_test(jobs, cfg, call_model=bool(call_model), mode=mode)
+                for r in results:
+                    r["call"] = _pretty_call(r["call"])
+                summary = tester.summary(results)
+    finally:
+        conn.close()
+    return _score_test_page(
+        request, text, results, summary, errors, saved, form, ai
+    )
 
 
 @protected.get("/profile/export")

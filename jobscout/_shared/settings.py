@@ -347,6 +347,28 @@ def load_profile(conn) -> Profile:
     return Profile.model_validate(yaml.safe_load(profile_text(conn)))
 
 
+def parse_settings(text):
+    """(Settings | None, errors) for posted text; never touches the database."""
+    if not (text or "").strip():
+        return None, ["settings are empty"]
+    return _validate(Settings, text)
+
+
+def with_query_block(text) -> str:
+    """Append the default query: block to saved text that predates it."""
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError:
+        return text
+    if not isinstance(data, dict) or "query" in data:
+        return text
+    return (
+        text.rstrip("\n")
+        + "\n# What the decision model is asked for each job. {held} and {skill} are replaced.\n"
+        + yaml.safe_dump({"query": Query().model_dump()}, sort_keys=False)
+    )
+
+
 def save_settings(conn, text) -> list[str]:
     return _save(conn, "settings_yaml", Settings, text)
 

@@ -297,7 +297,7 @@ Previous: [15. jobscout: LinkedIn false captcha, wait for job cards, and keep ev
   Risk: none.
   Escalate if: `decide.run` cannot take `client` together with `trace`.
 
-- [ ] 13. Add the tester page with Save as default
+- [x] 13. Add the tester page with Save as default
   Files:
     - Modify: `jobscout/_shared/settings.py` (new `parse_settings`, `with_query_block`)
     - Modify: `jobscout/app/web/app.py` (new routes after `profile_post`; `import yaml` is not needed here)
