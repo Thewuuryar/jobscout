@@ -24,7 +24,11 @@ CREATE TABLE IF NOT EXISTS jobs (
     score_json TEXT,
     decision_json TEXT,
     review_reason TEXT,
-    llm_note TEXT
+    llm_note TEXT,
+    trace_json TEXT,
+    verdict TEXT,
+    verdict_reason TEXT,
+    verdict_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS runs (

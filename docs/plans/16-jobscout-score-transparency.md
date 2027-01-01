@@ -67,7 +67,7 @@ Previous: [15. jobscout: LinkedIn false captcha, wait for job cards, and keep ev
   Risk: none.
   Escalate if: `origin/main` is not at or after `f812e47`, or `docs/plans/16-*.md` already exists.
 
-- [ ] 2. Add the trace and verdict columns
+- [x] 2. Add the trace and verdict columns
   Files:
     - Modify: `jobscout/_shared/schema.sql` (jobs table, after `llm_note TEXT`)
     - Modify: `jobscout/_shared/db.py` (`_migrate`)
