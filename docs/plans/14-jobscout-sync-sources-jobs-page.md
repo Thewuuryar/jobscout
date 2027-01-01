@@ -6,7 +6,7 @@ Goal: the user can run one source (or scoring) by hand from the web page or the 
 Project: /home/openchamber/workspaces/jobscout
 Branch: agent/jobscout-sync-and-jobs-page
 Base: origin/main after the plan 13 PR (`agent/jobscout-public-sources`) is merged
-Previous: [13. jobscout: NEOGOV, EdJoin and HigherEdJobs sources, per-site searches, Minneapolis and Orange County](13-jobscout-public-sources.md) · Next: none · Index: [_index.md](_index.md)
+Previous: [13. jobscout: NEOGOV, EdJoin and HigherEdJobs sources, per-site searches, Minneapolis and Orange County](13-jobscout-public-sources.md) · Next: [15. jobscout: LinkedIn false captcha, wait for job cards, and keep every saved page](15-jobscout-linkedin-false-captcha.md) · Index: [_index.md](_index.md)
 
 ## Context
 - **Where this file lives:** it starts in `/home/openchamber/.opencode/plan/`. Step 1 copies it to `docs/plans/14-jobscout-sync-sources-jobs-page.md`. After that, edit and tick only the repo copy.
