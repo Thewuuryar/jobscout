@@ -14,6 +14,9 @@
     <a href="/linkedin">LinkedIn</a> |
     <form method="post" action="/ai" style="display:inline"><input type="hidden" name="on" value="{{ '' if ai else '1' }}"><input type="hidden" name="next" value="{{ request.url.path }}"><button>{{ 'Turn AI off' if ai else 'Turn AI on' }}</button></form>
   </nav>
+  {% if auth_off() %}
+  <p class="banner" style="background: #fca5a5; padding: 0.5em">Login is off (JOBSCOUT_NO_AUTH=1). Remove it from .env and restart before real use.</p>
+  {% endif %}
   {% for line in linkedin_banner() %}
   <p class="banner" style="background: #fde68a; padding: 0.5em"><a href="/linkedin">{{ line }}</a></p>
   {% endfor %}

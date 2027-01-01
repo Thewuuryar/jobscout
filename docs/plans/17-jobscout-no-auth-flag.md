@@ -48,7 +48,7 @@ Previous: [16. jobscout: transparent scoring, a query tester, verdicts with reas
   Risk: none.
   Escalate if: `origin/main` is not at or after `1b51f4a`, or `docs/plans/17-*.md` already exists.
 
-- [ ] 2. Add the flag, the banner and the startup warning
+- [x] 2. Add the flag, the banner and the startup warning
   Files:
     - Modify: `jobscout/app/web/app.py` (template globals near line 49, `require_auth` lines 54–64, `lifespan` line 67)
     - Modify: `jobscout/app/web/templates/base.html` (before the `linkedin_banner` loop, line 17)
