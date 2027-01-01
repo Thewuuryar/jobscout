@@ -138,7 +138,7 @@ Previous: [17. jobscout: a testing flag that turns the web login off, with a ban
   Risk: `_saved_settings()` reads `JOBSCOUT_DB`, which `setup_env` sets, so the tests use the temp database.
   Escalate if: `_save_page` can't take a kind containing `-` (it can; it's only in the file name).
 
-- [ ] A4. Open PR A and stop
+- [x] A4. Open PR A and stop
   Files:
     - Modify: `docs/plans/18-jobscout-linkedin-search-results.md` (tick A1–A4; status stays `in-progress`)
     - Modify: `docs/plans/_index.md` (regenerated)
