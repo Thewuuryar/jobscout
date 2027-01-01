@@ -164,6 +164,70 @@ def trace_group(code, decision, settings) -> tuple[str, str | None, list[dict]]:
     return "skip", None, steps
 
 
+def trace_group_code(code, settings, title) -> tuple[str, None, list[dict]]:
+    """Like trace_group, for AI off: the group from code answers only, never review or unscored."""
+    cutoffs = settings.code_only
+    steps: list[dict] = []
+
+    def step(rule, outcome, detail):
+        steps.append({"rule": rule, "outcome": outcome, "detail": detail})
+        return outcome != "pass"
+
+    step("mode", "pass", "code only: no model answers used")
+    if step(
+        "blockers",
+        "skip" if code["blockers"] else "pass",
+        f"blockers: {', '.join(code['blockers'])}" if code["blockers"] else "none",
+    ):
+        return "skip", None, steps
+    hit = next(
+        (
+            w
+            for w in cutoffs.title_skip_words
+            if re.search(r"\b" + re.escape(w) + r"\b", title or "", re.I)
+        ),
+        None,
+    )
+    if step(
+        "title_skip",
+        "skip" if hit else "pass",
+        f'title has "{hit}"' if hit else "no skip words",
+    ):
+        return "skip", None, steps
+    coverage = code["coverage"]
+    if coverage >= cutoffs.match_min and code["title_exact"]:
+        step(
+            "match",
+            "match",
+            f"coverage {coverage:.0%} >= {cutoffs.match_min:.0%} and title exact",
+        )
+        return "match", None, steps
+    step(
+        "match",
+        "pass",
+        f"coverage {coverage:.0%} (needs >= {cutoffs.match_min:.0%}), "
+        f"title exact: {code['title_exact']}",
+    )
+    if coverage >= cutoffs.reach_min and code["years_short"] <= cutoffs.reach_max_years_short:
+        step(
+            "reach",
+            "reach",
+            f"coverage {coverage:.0%} >= {cutoffs.reach_min:.0%} and years short "
+            f"{code['years_short']} <= {cutoffs.reach_max_years_short}",
+        )
+        return "reach", None, steps
+    if coverage < cutoffs.reach_min:
+        step("reach", "pass", f"coverage {coverage:.0%} < {cutoffs.reach_min:.0%}")
+    else:
+        step(
+            "reach",
+            "pass",
+            f"years short {code['years_short']} > {cutoffs.reach_max_years_short}",
+        )
+    step("fallthrough", "skip", "no rule matched")
+    return "skip", None, steps
+
+
 def group(code, decision, settings) -> tuple[str, str | None]:
     """Return (grp, review_reason) for a job's code score and decision answers."""
     grp, reason, _ = trace_group(code, decision, settings)

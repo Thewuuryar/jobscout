@@ -146,7 +146,7 @@ Previous: [15. jobscout: LinkedIn false captcha, wait for job cards, and keep ev
   Risk: the defaults YAML and `Query()` drift apart; `test_defaults_validate` catches it. Check `git grep -n "STATE_MAX_CHARS\|FIT_CRITERIA\|SENIORITY_CRITERIA"` prints nothing outside `decide.py` before removing them (checked: none today).
   Escalate if: `test_build_questions_unchanged` fails after the refactor and the difference is not a bug in your change.
 
-- [ ] 5. Add the AI switch and code-only grouping to settings and scoring
+- [x] 5. Add the AI switch and code-only grouping to settings and scoring
   Files:
     - Modify: `jobscout/_shared/settings.py` (new `CodeOnly` after `Cutoffs`; `ai_enabled` and `code_only` fields on `Settings`; new `set_ai_enabled` after `save_settings`)
     - Modify: `jobscout/_shared/defaults/settings.yaml` (new first line and a new `code_only:` block after `cutoffs:`)

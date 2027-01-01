@@ -1,3 +1,5 @@
+# false: no model calls. Jobs are grouped by code only (code_only: below) and tailoring uses the code-picked resume. The nav button changes this line.
+ai_enabled: true
 schedule:
   cron: "0 7,17 * * *"
   timezone: America/Los_Angeles
@@ -49,6 +51,12 @@ cutoffs:
   reach_min: 0.50
   reach_max_years_short: 2
   confidence_min: 0.7
+# Cutoffs and title skip-words used when AI is off. Tune them on /score/analyze (Tune code-only scoring).
+code_only:
+  match_min: 0.75
+  reach_min: 0.50
+  reach_max_years_short: 2
+  title_skip_words: []
 sources:
   jobspy_sites: [indeed]
   results_per_search: 30

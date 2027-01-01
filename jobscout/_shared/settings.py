@@ -1,4 +1,5 @@
 import os
+import re
 from pathlib import Path
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -74,6 +75,13 @@ class Cutoffs(Model):
     reach_min: float = 0.50
     reach_max_years_short: int = 2
     confidence_min: float = 0.7
+
+
+class CodeOnly(Model):
+    match_min: float = 0.75
+    reach_min: float = 0.50
+    reach_max_years_short: int = 2
+    title_skip_words: list[str] = []
 
 
 class Query(Model):
@@ -200,6 +208,7 @@ class Linkedin(Model):
 
 
 class Settings(Model):
+    ai_enabled: bool = True
     schedule: Schedule = Schedule()
     titles: dict[str, list[str]] = {
         "Systems Engineer": [
@@ -229,6 +238,7 @@ class Settings(Model):
     has_clearance: bool = False
     years_experience: int = 10
     cutoffs: Cutoffs = Cutoffs()
+    code_only: CodeOnly = CodeOnly()
     sources: Sources = Sources()
     models: Models = Models()
     linkedin: Linkedin = Linkedin()
@@ -339,6 +349,15 @@ def load_profile(conn) -> Profile:
 
 def save_settings(conn, text) -> list[str]:
     return _save(conn, "settings_yaml", Settings, text)
+
+
+def set_ai_enabled(conn, on: bool) -> list[str]:
+    text = settings_text(conn)
+    line = "ai_enabled: true" if on else "ai_enabled: false"
+    new, n = re.subn(r"(?m)^ai_enabled:.*$", line, text)
+    if n == 0:
+        new = text.rstrip("\n") + "\n" + line + "\n"
+    return save_settings(conn, new)
 
 
 def save_profile(conn, text) -> list[str]:
