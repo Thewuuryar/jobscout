@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ j.title }}{% endblock %}
 {% block content %}
+{% set ai = ai_on() %}
 <p><a href="/?grp={{ j.grp or 'unscored' }}">&larr; Back to jobs</a></p>
 <h1>{{ j.title }}</h1>
 <p>
@@ -39,7 +40,7 @@
 
 {% if j.review_reason %}<p>Review reason: {{ j.review_reason }}</p>{% endif %}
 <form method="post" action="/jobs/{{ j.id }}/ask">
-  <button type="submit">Ask the model</button>
+  <button type="submit"{% if not ai %} disabled title="AI is off"{% endif %}>Ask the model</button>
 </form>
 <small>One call to the escalation model; it re-answers the questions and regroups the job unless you gave a verdict.</small>
 {% if j.llm_note %}<p>LLM note: {{ j.llm_note }}</p>{% endif %}

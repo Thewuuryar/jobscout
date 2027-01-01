@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Tailor: {{ j.title }}{% endblock %}
 {% block content %}
+{% set ai = ai_on() %}
 <p><a href="/jobs/{{ j.id }}">&larr; Back to job</a></p>
 <h1>Tailor: {{ j.title }} at {{ j.company }}</h1>
 
@@ -41,7 +42,7 @@
 </form>
 <form method="post" action="/jobs/{{ j.id }}/rewrite" style="display:inline">
   {% if cover_letter %}<input type="hidden" name="cover_letter" value="on">{% endif %}
-  <button type="submit">Retry</button>
+  <button type="submit"{% if not ai %} disabled title="AI is off"{% endif %}>Retry</button>
 </form>
 
 {% else %}
@@ -56,7 +57,7 @@
 
 <form method="post" action="/jobs/{{ j.id }}/rewrite">
   <label><input type="checkbox" name="cover_letter"> with cover letter</label>
-  <button type="submit">Rewrite with LLM</button>
+  <button type="submit"{% if not ai %} disabled title="AI is off"{% endif %}>Rewrite with LLM</button>
 </form>
 <form method="post" action="/jobs/{{ j.id }}/approve-plain">
   <button type="submit">Approve as is (no LLM)</button>

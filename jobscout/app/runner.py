@@ -177,33 +177,54 @@ def run(conn, settings, jobs, errors=None):
     return summary
 
 
-def _score_rows(conn, settings, rows, matched=None, keep_on_fail=False, deadline=None):
+def _score_rows(
+    conn, settings, rows, matched=None, keep_on_fail=False, deadline=None, use_ai=None
+):
     """Score each row and store the result. Returns (scored, failed, stopped).
 
     With keep_on_fail, a row whose model call failed is left as it was and counted in failed.
     `stopped` is True when the monotonic `deadline` passed before all rows were done.
+    `use_ai` defaults to settings.ai_enabled; when off, no model is called, the group comes
+    from code only, and decision_json and llm_note are left as they are.
+    A job with a verdict keeps its group and review reason in both modes.
     If `matched` is a list, the ids of jobs that became `match` from another group are appended."""
+    use_ai = settings.ai_enabled if use_ai is None else use_ai
     scored = failed = 0
     for row in rows:
         if deadline is not None and time.monotonic() >= deadline:
             return scored, failed, True
         job = dict(row)
         code = score.code_score(job, settings)
-        call = {}
-        decision = decide.run(job, code, settings, trace=call)
-        if decision is None and keep_on_fail:
-            failed += 1
-            continue
-        grp, reason, steps = score.trace_group(code, decision, settings)
-        conn.execute(
-            "UPDATE jobs SET grp=?, review_reason=?, score_json=?, decision_json=?, "
-            "trace_json=? WHERE id=?",
-            (
-                grp, reason, json.dumps(code),
-                None if decision is None else json.dumps(decision),
-                score.trace_json(steps, call), job["id"],
-            ),
-        )
+        if use_ai:
+            call = {}
+            decision = decide.run(job, code, settings, trace=call)
+            if decision is None and keep_on_fail:
+                failed += 1
+                continue
+            grp, reason, steps = score.trace_group(code, decision, settings)
+            if job.get("verdict"):
+                grp, reason = job["grp"], job["review_reason"]
+            conn.execute(
+                "UPDATE jobs SET grp=?, review_reason=?, score_json=?, decision_json=?, "
+                "trace_json=? WHERE id=?",
+                (
+                    grp, reason, json.dumps(code),
+                    None if decision is None else json.dumps(decision),
+                    score.trace_json(steps, call), job["id"],
+                ),
+            )
+        else:
+            grp, reason, steps = score.trace_group_code(code, settings, job.get("title"))
+            if job.get("verdict"):
+                grp, reason = job["grp"], job["review_reason"]
+            conn.execute(
+                "UPDATE jobs SET grp=?, review_reason=?, score_json=?, trace_json=? "
+                "WHERE id=?",
+                (
+                    grp, reason, json.dumps(code),
+                    score.trace_json(steps, None, mode="code"), job["id"],
+                ),
+            )
         conn.commit()
         if grp != "unscored":
             scored += 1

@@ -244,7 +244,7 @@ Previous: [15. jobscout: LinkedIn false captcha, wait for job cards, and keep ev
   Risk: an existing test expects 400 for a non-review job. I found none (`git grep -n "not in review" tests` prints nothing); re-check before editing.
   Escalate if: a test relies on the Ask button being hidden for non-review jobs.
 
-- [ ] 10. Turn AI off in scoring runs, pages and the CLI
+- [x] 10. Turn AI off in scoring runs, pages and the CLI
   Files:
     - Modify: `jobscout/app/runner.py` (`_score_rows`)
     - Modify: `jobscout/app/web/app.py` (new `_ai_on` and template global next to `linkedin_banner`, line 32; a new POST route for the AI switch; `tailor_rewrite`, line 380)

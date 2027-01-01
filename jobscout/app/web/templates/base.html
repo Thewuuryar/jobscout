@@ -6,15 +6,20 @@
   <script src="https://unpkg.com/htmx.org@2"></script>
 </head>
 <body>
+  {% set ai = ai_on() %}
   <nav>
     <a href="/">Jobs</a> |
     <a href="/settings">Settings</a> |
     <a href="/profile">Profile</a> |
-    <a href="/linkedin">LinkedIn</a>
+    <a href="/linkedin">LinkedIn</a> |
+    <form method="post" action="/ai" style="display:inline"><input type="hidden" name="on" value="{{ '' if ai else '1' }}"><input type="hidden" name="next" value="{{ request.url.path }}"><button>{{ 'Turn AI off' if ai else 'Turn AI on' }}</button></form>
   </nav>
   {% for line in linkedin_banner() %}
   <p class="banner" style="background: #fde68a; padding: 0.5em"><a href="/linkedin">{{ line }}</a></p>
   {% endfor %}
+  {% if not ai %}
+  <p class="banner" style="background: #e5e7eb; padding: 0.5em">AI is off: jobs are grouped by code only (code_only: in settings) and tailoring uses the code-picked resume. Nothing calls a model.</p>
+  {% endif %}
   {% block content %}{% endblock %}
 </body>
 </html>

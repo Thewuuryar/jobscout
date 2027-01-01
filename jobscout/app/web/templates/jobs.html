@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Jobs{% endblock %}
 {% block content %}
+{% set ai = ai_on() %}
 <h1>Jobs</h1>
 <p>
   <button hx-post="/run" hx-target="#run-result" hx-swap="innerHTML">Run now</button>
@@ -15,7 +16,8 @@
   </p>
   <p>
     <button hx-post="/run/score" hx-target="#run-result" hx-swap="innerHTML">Score unscored</button>
-    <button hx-post="/run/rescore" hx-target="#run-result" hx-swap="innerHTML" hx-confirm="Rescore every job except applied and rejected? This calls the model once per job.">Rescore all</button>
+    <button hx-post="/run/rescore" hx-target="#run-result" hx-swap="innerHTML" hx-confirm="{% if ai %}Rescore every job except applied and rejected? This calls the model once per job.{% else %}Regroup every job except applied and rejected by code only? No model calls.{% endif %}">Rescore all</button>
+    {% if not ai %}<small>AI is off: scoring is code only.</small>{% endif %}
   </p>
 </details>
 <p>

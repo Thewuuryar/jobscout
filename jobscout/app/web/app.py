@@ -31,6 +31,22 @@ templates = Jinja2Templates(directory=Path(__file__).with_name("templates"))
 # base.html calls this on every page; it returns [] when the DB is unavailable.
 templates.env.globals["linkedin_banner"] = linkedin.banner
 
+
+def _ai_on():
+    """Whether AI is on, for the nav and pages; True when settings can't be read."""
+    try:
+        conn = db.connect()
+        try:
+            return settings.load_settings(conn).ai_enabled
+        finally:
+            conn.close()
+    except Exception:
+        log.exception("could not read ai_enabled")
+        return True
+
+
+templates.env.globals["ai_on"] = _ai_on
+
 basic = HTTPBasic(auto_error=False)
 
 
@@ -504,6 +520,11 @@ def tailor_rewrite(request: Request, job_id: int, cover_letter: str = Form("")):
     conn = db.connect()
     try:
         row, profile, cfg, resume = _tailor_base(conn, job_id)
+        if not cfg.ai_enabled:
+            return _tailor_page(
+                request, conn, job_id,
+                error="AI is off: use Approve as is (no LLM), or turn AI on", status=403,
+            )
         try:
             draft = tailor.rewrite(
                 dict(row), resume, profile, cfg, bool(cover_letter), conn=conn
@@ -690,6 +711,19 @@ def settings_post(request: Request, text: str = Form("")):
         request, "Settings", "/settings", text, errors, saved=not errors,
         env=settings.env_status(),
     )
+
+
+@protected.post("/ai")
+def ai_switch(on: str = Form(""), next: str = Form("/")):
+    conn = db.connect()
+    try:
+        errors = settings.set_ai_enabled(conn, bool(on))
+    finally:
+        conn.close()
+    if errors:
+        raise HTTPException(status_code=400, detail="; ".join(errors))
+    target = next if next.startswith("/") and not next.startswith("//") else "/"
+    return RedirectResponse(target, status_code=303)
 
 
 @protected.get("/profile", response_class=HTMLResponse)
