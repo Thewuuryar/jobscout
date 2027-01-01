@@ -321,7 +321,7 @@ Previous: [15. jobscout: LinkedIn false captcha, wait for job cards, and keep ev
   Risk: 20 model calls can take minutes. The route is sync and runs in the threadpool, so other pages stay up. The default limit is 5.
   Escalate if: a test asserts the exact nav HTML.
 
-- [ ] 14. Build the analyzer: signals, mismatches and algorithm suggestions
+- [x] 14. Build the analyzer: signals, mismatches and algorithm suggestions
   Files:
     - Create: `jobscout/s02_score/analyze.py`
     - Create: `tests/test_analyze.py`
