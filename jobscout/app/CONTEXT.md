@@ -12,7 +12,7 @@ Also:
 - `runner.py`: main, collect, collect_linkedin, run, score_unscored, source_status, score_all_unscored, rescore (skips jobs with a verdict), score_selected, JOB_COLUMNS. Every scoring path keeps a verdict's group and is code only while `ai_enabled` is false. Modes: no flag (full), `--source NAME`, `--score unscored|all`
 - `scheduler.py`: start, reschedule, run_child (takes extra runner arguments)
 - `cli.py`: smoke, collect, score, label, eval, import-applied, seed-skills, import-profile
-- `web/app.py`: the FastAPI routes and lifespan, including `POST /run/source/{name}`, `/run/score` and `/run/rescore`. `/jobs/{id}/ask` works on every job and keeps a verdict's group. Also `POST /ai`, `POST /jobs/score-selected`, `POST /jobs/{id}/verdict`, `/jobs/{id}/verdict/clear`, `GET/POST /score/test` and `GET/POST /score/analyze`
+- `web/app.py`: the FastAPI routes and lifespan, including `POST /run/source/{name}`, `/run/score` and `/run/rescore`. `/jobs/{id}/ask` works on every job and keeps a verdict's group. Also `POST /ai`, `POST /jobs/score-selected`, `POST /jobs/{id}/verdict`, `/jobs/{id}/verdict/clear`, `GET/POST /score/test` and `GET/POST /score/analyze`. Every route except `/healthz` needs `APP_PASSWORD` unless `JOBSCOUT_NO_AUTH` is exactly 1 (`auth_off()`; `base.html` then shows a red banner)
 - `../s01_collect/`, `../s02_score/`, `../s03_tailor/`, `../s04_notify/`: the stages it calls
 
 Called by: the Docker CMD (uvicorn on `web/app.py`). scheduler.py cron runs `python -m jobscout.app.runner` as a child process. The cli.py commands are run by hand.

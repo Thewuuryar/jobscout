@@ -48,10 +48,20 @@ def _ai_on():
 
 templates.env.globals["ai_on"] = _ai_on
 
+
+def auth_off():
+    """True only when JOBSCOUT_NO_AUTH is exactly "1" (testing only)."""
+    return os.environ.get("JOBSCOUT_NO_AUTH") == "1"
+
+
+templates.env.globals["auth_off"] = auth_off
+
 basic = HTTPBasic(auto_error=False)
 
 
 def require_auth(creds: HTTPBasicCredentials | None = Depends(basic)):
+    if auth_off():
+        return
     password = os.environ.get("APP_PASSWORD", "")
     given = creds.password if creds else ""
     if not password or not secrets.compare_digest(
@@ -66,6 +76,8 @@ def require_auth(creds: HTTPBasicCredentials | None = Depends(basic)):
 
 @asynccontextmanager
 async def lifespan(app):
+    if auth_off():
+        log.warning("JOBSCOUT_NO_AUTH=1: web login is off")
     started = os.environ.get("JOBSCOUT_NO_SCHEDULER") != "1"
     stop = threading.Event()
     poller = None
