@@ -10,7 +10,7 @@
   <nav>
     <a href="/">Jobs</a> |
     <a href="/settings">Settings</a> |
-    <a href="/profile">Profile</a> | <a href="/score/test">Score tester</a> |
+    <a href="/profile">Profile</a> | <a href="/score/test">Score tester</a> | <a href="/score/analyze">Analyze scoring</a> |
     <a href="/linkedin">LinkedIn</a> |
     <form method="post" action="/ai" style="display:inline"><input type="hidden" name="on" value="{{ '' if ai else '1' }}"><input type="hidden" name="next" value="{{ request.url.path }}"><button>{{ 'Turn AI off' if ai else 'Turn AI on' }}</button></form>
   </nav>

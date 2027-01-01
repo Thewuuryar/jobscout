@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Analyze scoring{% endblock %}
+{% block content %}
+<h1>Analyze scoring</h1>
+<p>Compares how jobs are grouped with what you said: your verdicts and reasons first, then label files (cli label), then status changes (shortlisted, tailored, applied, interview = good fit; skipped = bad fit). Rejected and ghosted are ignored. Analyze uses no model.</p>
+<form method="post" action="/score/analyze">
+  <p>
+    <label><input type="radio" name="mode" value="ai"{% if mode == "ai" %} checked{% endif %}> Tune AI scoring</label>
+    <label><input type="radio" name="mode" value="code"{% if mode == "code" %} checked{% endif %}> Tune code-only scoring</label>
+  </p>
+  <p><label><input type="checkbox" name="ai_signal" value="1"{% if ai_signal %} checked{% endif %}> Also learn from the AI's groups (code-only only; lowest priority, never over your verdicts)</label></p>
+  <p><button type="submit">Analyze</button></p>
+</form>
+{% if analysis %}
+{% if analysis.empty %}
+<p>{{ analysis.empty }}</p>
+{% else %}
+<p>{{ analysis.total }} jobs: {{ analysis.verdicts }} verdicts, {{ analysis.labels }} labels, {{ analysis.statuses }} status changes. {{ analysis.correct }} of {{ analysis.total }} are grouped the way you said.</p>
+<ul>
+  {% for name, correct, total in analysis.by_source %}<li>{{ name }}: code agrees on {{ correct }} of {{ total }}</li>{% endfor %}
+</ul>
+{% if analysis.mismatches %}
+<h2>Jobs grouped differently from what you said</h2>
+<table>
+  <thead><tr><th>Job</th><th>Source</th><th>Your reason</th><th>Expected</th><th>Got</th><th>Decided by</th></tr></thead>
+  <tbody>
+    {% for r in analysis.mismatches %}
+    <tr>
+      <td><a href="/jobs/{{ r.id }}">{{ r.title or r.id }}</a></td>
+      <td>{{ r.source }}</td>
+      <td>{{ r.reason or "" }}</td>
+      <td>{{ r.expected | join(" or ") }}</td>
+      <td>{{ r.got }}</td>
+      <td>{{ r.rule }}: {{ r.detail }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+<h2>Mismatches by rule</h2>
+<ul>
+  {% for rule, n in analysis.by_rule.items() %}<li>{{ rule }}: {{ n }}</li>{% endfor %}
+</ul>
+{% endif %}
+{% for h in analysis.hints %}<p>{{ h }}</p>{% endfor %}
+{% if analysis.suggestions %}
+<h2>Suggestions</h2>
+<table>
+  <thead><tr><th>Change</th><th>Fixed</th><th>Broken</th><th></th></tr></thead>
+  <tbody>
+    {% for s in analysis.suggestions %}
+    <tr>
+      <td>{{ s.text }}</td>
+      <td>{% for i in s.fixed %}<a href="/jobs/{{ i }}">{{ i }}</a> {% endfor %}</td>
+      <td>{% for i in s.broken %}<a href="/jobs/{{ i }}">{{ i }}</a> {% endfor %}</td>
+      <td>
+        <form method="post" action="/score/test">
+          <input type="hidden" name="text" value="{{ s.settings_text }}">
+          <input type="hidden" name="action" value="prefill">
+          <input type="hidden" name="marked" value="1">
+          <input type="hidden" name="mode" value="{{ mode }}">
+          {% if ai_signal and mode == "code" %}<input type="hidden" name="ai_signal" value="1">{% endif %}
+          <button type="submit">Try in tester</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endif %}
+{% endif %}
+{% endblock %}

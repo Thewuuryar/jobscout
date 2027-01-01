@@ -21,7 +21,7 @@ from fastapi.templating import Jinja2Templates
 from jobscout.app import runner, scheduler
 from jobscout.s03_tailor import factcheck, render, tailor
 from jobscout.s04_notify import telegram
-from jobscout.s02_score import decide, score, tester
+from jobscout.s02_score import analyze, decide, score, tester
 from jobscout._shared import db, settings
 from jobscout.s01_collect import normalize
 from jobscout.s01_collect.sources import linkedin
@@ -870,6 +870,84 @@ def score_test_post(
     return _score_test_page(
         request, text, results, summary, errors, saved, form, ai
     )
+
+
+SOURCE_LABELS = {
+    "verdict": "Your verdicts",
+    "label": "Labels",
+    "status": "Status changes",
+    "ai": "AI groups",
+}
+
+
+def _analyze_page(request, mode, ai_signal, analysis=None):
+    return templates.TemplateResponse(
+        request,
+        "score_analyze.html",
+        {"mode": mode, "ai_signal": ai_signal, "analysis": analysis},
+    )
+
+
+@protected.get("/score/analyze", response_class=HTMLResponse)
+def score_analyze_get(request: Request):
+    conn = db.connect()
+    try:
+        ai = settings.load_settings(conn).ai_enabled
+    finally:
+        conn.close()
+    return _analyze_page(request, "ai" if ai else "code", False)
+
+
+@protected.post("/score/analyze", response_class=HTMLResponse)
+def score_analyze_post(
+    request: Request,
+    llm: str = Form(""),  # reserved for the next step
+    mode: str = Form(""),
+    ai_signal: str = Form(""),
+):
+    if mode not in ("", "ai", "code"):
+        raise HTTPException(status_code=400, detail="unknown mode")
+    conn = db.connect()
+    try:
+        cfg = settings.load_settings(conn)
+        text = settings.with_query_block(settings.settings_text(conn))
+        mode = mode or ("ai" if cfg.ai_enabled else "code")
+        use_signal = bool(ai_signal) and mode == "code"
+        items = analyze.collect_items(conn, settings=cfg, ai_signal=use_signal)
+    finally:
+        conn.close()
+    if not items:
+        empty = (
+            "No verdicts, labels or moved jobs with a stored score yet. "
+            "Reject or mark jobs as match on their pages first"
+        )
+        if mode == "code":
+            empty += " or tick Also learn from the AI's groups"
+        analysis = {"empty": empty + "."}
+        return _analyze_page(request, mode, bool(ai_signal), analysis)
+    evaluation = analyze.evaluate(items, cfg, mode)
+    suggestions = []
+    for s in analyze.suggest(items, cfg, mode):
+        s["settings_text"], errs = analyze.apply_change(text, s["path"], s["proposed"])
+        if not errs:
+            suggestions.append(s)
+    by_source = evaluation["by_source"]
+    analysis = {
+        "empty": None,
+        "total": evaluation["total"],
+        "correct": evaluation["correct"],
+        "verdicts": by_source.get("verdict", {}).get("total", 0),
+        "labels": by_source.get("label", {}).get("total", 0),
+        "statuses": by_source.get("status", {}).get("total", 0),
+        "by_source": [
+            (SOURCE_LABELS.get(k, k), v["correct"], v["total"]) for k, v in by_source.items()
+        ],
+        "mismatches": [r for r in evaluation["rows"] if not r["ok"]],
+        "by_rule": evaluation["by_rule"],
+        "hints": analyze.hints(evaluation, mode),
+        "suggestions": suggestions,
+    }
+    return _analyze_page(request, mode, bool(ai_signal), analysis)
 
 
 @protected.get("/profile/export")

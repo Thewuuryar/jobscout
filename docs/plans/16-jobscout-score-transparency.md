@@ -345,7 +345,7 @@ Previous: [15. jobscout: LinkedIn false captcha, wait for job cards, and keep ev
   Risk: a small set of signals overfits the cutoffs. The page lists `fixed` and `broken` ids so the person judges each one.
   Escalate if: `trace_group` does not return the deciding rule as its last step.
 
-- [ ] 15. Add the Analyze page with Try in tester
+- [x] 15. Add the Analyze page with Try in tester
   Files:
     - Modify: `jobscout/app/web/app.py` (new routes after the tester routes)
     - Create: `jobscout/app/web/templates/score_analyze.html`
