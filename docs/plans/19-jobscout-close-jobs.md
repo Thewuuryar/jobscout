@@ -144,7 +144,7 @@ Previous: [18. jobscout: LinkedIn main reads the new job lists and its own searc
   Risk: none.
   Escalate if: `test_defaults_validate` fails for a reason other than the new block.
 
-- [ ] 4. Add `jobscout/s01_collect/closed.py`: checks and the sweep
+- [x] 4. Add `jobscout/s01_collect/closed.py`: checks and the sweep
   Files:
     - Create: `jobscout/s01_collect/closed.py`
     - Create: `tests/test_closed.py`
