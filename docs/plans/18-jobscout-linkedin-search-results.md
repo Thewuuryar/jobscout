@@ -228,7 +228,7 @@ Start only after PR A is merged and the user says the captures are in `_captures
   Risk: an existing database gains the column on the next `connect()`. `_migrate` is a no-op once it's done.
   Escalate if: `NEW_COLUMNS` doesn't exist in `tests/test_db.py` under that name.
 
-- [ ] B4. Show the Top applicant badge in the web UI
+- [x] B4. Show the Top applicant badge in the web UI
   Files:
     - Modify: `jobscout/app/web/app.py` (`_view`, lines 165–190)
     - Modify: `jobscout/app/web/templates/_job_row.html` (line 3)

@@ -184,6 +184,7 @@ def _view(row):
         "posted_title": posted_title,
         "posted_sort": posted_sort,
         "status": row["status"],
+        "top_applicant": bool(row["top_applicant"]),
         "url": url if url.startswith(("http://", "https://")) else "",
         "apply_url": apply_url if apply_url.startswith(("http://", "https://")) else "",
         "statuses": STATUSES,
