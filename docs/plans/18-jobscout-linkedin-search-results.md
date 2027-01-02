@@ -257,7 +257,7 @@ Start only after PR A is merged and the user says the captures are in `_captures
   Risk: `test_capture_saves_page` (A3) asserts `data-occludable-job-id: 3` from `recommended.html`. It still passes because the fixture is kept.
   Escalate if: `parse_cards` is used outside `linkedin.py`, `cli.py` and tests.
 
-- [ ] B6. Update the docs
+- [x] B6. Update the docs
   Files:
     - Modify: `README.md` (LinkedIn section: line 118, line 129, line 132, line 140)
     - Modify: `jobscout/s01_collect/CONTEXT.md` (the `sources/linkedin.py` bullet, line 20)
