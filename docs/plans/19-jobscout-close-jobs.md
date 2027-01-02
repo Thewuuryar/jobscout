@@ -193,7 +193,7 @@ Previous: [18. jobscout: LinkedIn main reads the new job lists and its own searc
   Risk: the `PROTECTED` SQL uses `jobs.` qualifiers, so every query that includes it must select `FROM jobs` without an alias.
   Escalate if: a step 2 result makes a rule above impossible, for example a closed Greenhouse job still returns 200 from the API.
 
-- [ ] 5. Wire it into the runner: last seen, reopen, skip closed in scoring, `--close` mode
+- [x] 5. Wire it into the runner: last seen, reopen, skip closed in scoring, `--close` mode
   Files:
     - Modify: `jobscout/app/runner.py` (`run`, `_count_unscored`, `score_unscored`, `score_all_unscored`, `rescore`, `_parse_args`, `main`)
     - Test: `tests/test_runner.py`
