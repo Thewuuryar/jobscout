@@ -233,7 +233,7 @@ Previous: [18. jobscout: LinkedIn main reads the new job lists and its own searc
   Risk: none.
   Escalate if: none.
 
-- [ ] 7. Web: hide closed jobs, add a closed tab, a run button and Reopen
+- [x] 7. Web: hide closed jobs, add a closed tab, a run button and Reopen
   Files:
     - Modify: `jobscout/app/web/app.py` (`_view`, `index`, new routes POST /run/close and POST /jobs/{job_id}/reopen)
     - Modify: `jobscout/app/web/templates/jobs.html`
