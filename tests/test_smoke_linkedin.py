@@ -7,8 +7,10 @@ from jobscout._shared.settings import Settings
 from jobscout.app import cli
 from jobscout.s01_collect.sources import jobspy_src, linkedin
 
-from test_linkedin import FEED, REC, html
+from test_linkedin import FEED, html
 from test_runner import setup_env
+
+REC = "https://www.linkedin.com/jobs/collections/recommended/"  # smoke still reads it until step B5
 
 CHALLENGE = "https://www.linkedin.com/checkpoint/challenge/abc"
 

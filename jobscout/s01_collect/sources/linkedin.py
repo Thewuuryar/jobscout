@@ -40,7 +40,9 @@ COLLECTIONS = (
 )
 JOBS_URL = BASE_URL + "/jobs/"
 # (name, origin query value) of the two "Show all" links on /jobs/ (LinkedIn layout of Jan 2027)
-LIST_ORIGINS = (("preferences", "PREFERENCES_LANDING"), ("profile_match", "QUALIFICATION_LANDING"))
+LIST_ORIGINS = (("profile_match", "QUALIFICATION_LANDING"), ("preferences", "PREFERENCES_LANDING"))
+# job pages aren't counted against the daily cap; this bounds one run
+MAX_NEW_JOBS = 30
 # one job card of a /jobs/search-results/ page; what `parse_results` reads as a card
 RESULTS_READY = 'div[role="button"][componentkey^="job-card-component-ref-"]'
 # delays in seconds, each a random value in the range
@@ -662,6 +664,7 @@ def _job(card, description):
         "salary_source": None,
         "description": description,
         "posted_at": None,
+        "_top_applicant": bool(card.get("top_applicant")),
     }
 
 
@@ -695,13 +698,13 @@ def search_url(settings) -> str | None:
 
 
 def collect_main(conn, settings, info=None, sleep=time.sleep, browser=None, now=None) -> list[dict]:
-    """Read the main account's Recommended and Top applicant collections and their job pages.
+    """Read the main account's /jobs/ page, the two lists it links to and one own search, then their job pages.
 
     Runs only when linkedin is enabled, both LINKEDIN_MAIN_* variables are set and the account
-    can act. Up to `main_pages_per_day` pages in total, counting each collection page against
-    the cap (job view pages are not counted). `info` (a dict) receives notes such as
-    info["top_applicant"] = "premium required"; info["problems"] (a list) receives one line per
-    collection page that gave no cards. `browser(account)` is a context manager
+    can act. Counts 4 pages per run (/jobs/, two lists, own search) against `main_pages_per_day`
+    (job view pages are not counted). Takes at most MAX_NEW_JOBS new jobs per run. `info` (a
+    dict) receives info["problems"] (a list): one line per list link missing on /jobs/ and per
+    results page that gave no cards. `browser(account)` is a context manager
     yielding a Playwright-like context (tests inject a fake)."""
     email, password = _creds("main")
     if not (settings.linkedin.enabled and email and password):
@@ -717,18 +720,30 @@ def collect_main(conn, settings, info=None, sleep=time.sleep, browser=None, now=
         page = context.new_page()
         if not ensure_login(page, "main", conn, sleep=sleep):
             return jobs
-        for n, (name, url) in enumerate(COLLECTIONS):
+        if not _load(page, JOBS_URL, conn, sleep, count=True, now=now):
+            return jobs
+        links = find_list_links(page.content())
+        targets = [(name, links[name]) for name, _ in LIST_ORIGINS if name in links]
+        own = search_url(settings)
+        if own is not None:
+            targets.append(("own_search", own))
+        missing = [name for name, _ in LIST_ORIGINS if name not in links]
+        if missing:
+            path = _save_page(page, "main", "no-links")
+            for name in missing:
+                log.warning("linkedin main: no %s link on /jobs/; page saved to %s", name, path)
+                if info is not None:
+                    info.setdefault("problems", []).append(
+                        f"no {name} link on /jobs/ (page saved to {path})"
+                    )
+        for n, (name, url) in enumerate(targets):
             if n:
                 _wait(sleep, BETWEEN_COLLECTIONS_DELAY)
             if not can_act(conn, "main", settings, now):
                 break
-            if not _load(page, url, conn, sleep, count=True, now=now, ready=CARD_SELECTOR):
+            if not _load(page, url, conn, sleep, count=True, now=now, ready=RESULTS_READY):
                 return jobs
-            if "premium" in (page.url or "").lower():
-                if info is not None:
-                    info[name] = "premium required"
-                continue
-            cards = parse_cards(page.content())
+            cards = parse_results(page.content())
             if not cards:
                 path = _save_page(page, "main", "no-cards")
                 log.warning("linkedin main: no job cards on %s; page saved to %s", name, path)
@@ -741,6 +756,8 @@ def collect_main(conn, settings, info=None, sleep=time.sleep, browser=None, now=
                 if card["id"] in known:
                     continue
                 known.add(card["id"])
+                if len(jobs) >= MAX_NEW_JOBS:
+                    return jobs
                 _wait(sleep, CARD_DELAY)
                 if not _load(page, f"{BASE_URL}/jobs/view/{card['id']}/", conn, sleep, now=now):
                     return jobs

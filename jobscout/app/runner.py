@@ -387,8 +387,6 @@ def main(argv=None):
                 errors.extend(linkedin.account_problems(conn, settings))
                 summary = run(conn, settings, jobs, errors)
                 summary["mode"] = "full"
-                if info.get("top_applicant"):
-                    summary["top_applicant"] = info["top_applicant"]
                 matched = []
                 try:
                     summary["scored"], summary["unscored_left"] = score_unscored(

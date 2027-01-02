@@ -182,7 +182,7 @@ Start only after PR A is merged and the user says the captures are in `_captures
   Risk: the capture markup is server-driven with generated class names. Prefer stable hooks (data attributes, `href` paths, `aria-label`, URNs) over class names, and say in the comment which hook is used.
   Escalate if: the jobs capture has no `<a href>` carrying `PREFERENCES_LANDING` or `QUALIFICATION_LANDING` (for example, the links are JS buttons). Also escalate if a results capture has no job id in any of the forms above, or if `detect_block` on a capture is not `ok`. Then report what the capture shows and stop.
 
-- [ ] B2. `collect_main` reads /jobs/, both lists and the own search
+- [x] B2. `collect_main` reads /jobs/, both lists and the own search
   Files:
     - Modify: `jobscout/s01_collect/sources/linkedin.py` (`_job`, `collect_main`)
     - Modify: `jobscout/app/runner.py` (delete lines 390–391)

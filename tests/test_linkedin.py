@@ -321,8 +321,11 @@ def test_banner_survives_db_error(monkeypatch, tmp_path):
 
 # --- main account: collections ---------------------------------------------------------------
 
-REC = "https://www.linkedin.com/jobs/collections/recommended/"
-TOP = "https://www.linkedin.com/jobs/collections/top-applicant/"
+JOBS = "https://www.linkedin.com/jobs/"
+_LISTS = linkedin.find_list_links(html("jobs_landing.html"))
+MATCH = _LISTS["profile_match"]
+PREF = _LISTS["preferences"]
+SEARCH = linkedin.search_url(Settings())
 VIEW = "https://www.linkedin.com/jobs/view/"
 
 
@@ -379,11 +382,13 @@ def main_env(monkeypatch, tmp_path, enabled=True, creds=True):
 
 
 def ok_routes(**extra):
-    top = html("recommended.html").replace("38010000", "38020000")
+    results = html("search_results.html")
     routes = {
         FEED: [(200, FEED, html("recommended.html"))],
-        REC: [(200, REC, html("recommended.html"))],
-        TOP: [(200, TOP, top)],
+        JOBS: [(200, JOBS, html("jobs_landing.html"))],
+        MATCH: [(200, MATCH, results)],
+        PREF: [(200, PREF, results.replace("38030000", "38040000"))],
+        SEARCH: [(200, SEARCH, results.replace("38030000", "38050000"))],
     }
     routes.update(extra)
     return routes
@@ -448,16 +453,17 @@ def test_collect_main_skipped(monkeypatch, tmp_path):
     assert page.visited == []
 
 
-def test_collect_main_reads_both_collections(monkeypatch, tmp_path):
+def test_collect_main_reads_lists_and_search(monkeypatch, tmp_path):
     conn, cfg = main_env(monkeypatch, tmp_path)
     page = NetPage(ok_routes())
     sleeps = []
     jobs = run_main(conn, cfg, page, sleeps=sleeps)
-    assert len(jobs) == 6 and {j["source"] for j in jobs} == {"linkedin_main"}
-    assert [u for u in page.visited if "collections" in u] == [REC, TOP]
-    assert linkedin.get_state(conn, "main")["count"] == 2  # only collection pages count
+    assert len(jobs) == 9 and {j["source"] for j in jobs} == {"linkedin_main"}
+    assert [u for u in page.visited if "search-results" in u] == [MATCH, PREF, SEARCH]
+    assert linkedin.get_state(conn, "main")["count"] == 4  # only list and search pages count
+    assert [j["_top_applicant"] for j in jobs[:3]] == [False, True, False]
     job = jobs[0]
-    assert job["source_id"] == "3801000001" and job["url"] == VIEW + "3801000001/"
+    assert job["source_id"] == "3803000001" and job["url"] == VIEW + "3803000001/"
     assert job["apply_url"] is None and job["posted_at"] is None
     assert (job["title"], job["company"], job["location_text"]) == (
         "Senior Systems Engineer", "Acme Cloud", "Los Angeles, CA (Hybrid)"
@@ -470,34 +476,35 @@ def test_collect_main_reads_both_collections(monkeypatch, tmp_path):
 
 def test_collect_main_stops_at_cap(monkeypatch, tmp_path):
     conn, cfg = main_env(monkeypatch, tmp_path)
-    cfg.linkedin.main_pages_per_day = 1
+    cfg.linkedin.main_pages_per_day = 2
     page = NetPage(ok_routes())
     jobs = run_main(conn, cfg, page)
-    assert len(jobs) == 3 and TOP not in page.visited
-    assert linkedin.get_state(conn, "main")["count"] == 1
+    assert len(jobs) == 3 and page.visited.count(PREF) == 0 and SEARCH not in page.visited
+    assert [u for u in page.visited if not u.startswith(VIEW)] == [FEED, JOBS, MATCH]
+    assert linkedin.get_state(conn, "main")["count"] == 2
 
 
 def test_collect_main_skips_known_jobs(monkeypatch, tmp_path):
     conn, cfg = main_env(monkeypatch, tmp_path)
     conn.execute(
         "INSERT INTO jobs (dedup_key, source, source_id, first_seen) "
-        "VALUES ('k', 'linkedin_main', '3801000001', 'x')"
+        "VALUES ('k', 'linkedin_main', '3803000001', 'x')"
     )
     conn.commit()
     page = NetPage(ok_routes())
-    assert len(run_main(conn, cfg, page)) == 5
-    assert VIEW + "3801000001/" not in page.visited
+    assert len(run_main(conn, cfg, page)) == 8
+    assert VIEW + "3803000001/" not in page.visited
 
 
 def test_collect_main_captcha_pauses(monkeypatch, tmp_path):
     conn, cfg = main_env(monkeypatch, tmp_path)
     page = NetPage(ok_routes(**{
-        REC: [(200, "https://www.linkedin.com/checkpoint/challenge/x", html("captcha.html"))]
+        MATCH: [(200, "https://www.linkedin.com/checkpoint/challenge/x", html("captcha.html"))]
     }))
     assert run_main(conn, cfg, page) == []
     st = linkedin.get_state(conn, "main")
     assert st["state"] == "paused" and st["last_error"] == "captcha shown"
-    assert TOP not in page.visited
+    assert PREF not in page.visited
 
 
 def test_collect_main_captcha_on_job_page_keeps_earlier_jobs(monkeypatch, tmp_path):
@@ -506,7 +513,7 @@ def test_collect_main_captcha_on_job_page_keeps_earlier_jobs(monkeypatch, tmp_pa
     orig = page.goto
 
     def goto(url):
-        if url == VIEW + "3801000002/":
+        if url == VIEW + "3803000002/":
             page.visited.append(url)
             page.url, page._html = "https://www.linkedin.com/checkpoint/challenge/x", html("captcha.html")
             return Resp(200)
@@ -514,7 +521,7 @@ def test_collect_main_captcha_on_job_page_keeps_earlier_jobs(monkeypatch, tmp_pa
 
     page.goto = goto
     jobs = run_main(conn, cfg, page)
-    assert [j["source_id"] for j in jobs] == ["3801000001"]
+    assert [j["source_id"] for j in jobs] == ["3803000001"]
     assert linkedin.get_state(conn, "main")["state"] == "paused"
 
 
@@ -529,14 +536,14 @@ def test_collect_main_waits_for_cards(monkeypatch, tmp_path):
         def wait_for_selector(self, selector, state=None, timeout=None):
             self.calls.append((selector, state, timeout))
             self.urls.append(self.url)
-            if self.url == REC:
-                self._html = html("recommended.html")
+            if self.url == MATCH:
+                self._html = html("search_results.html")
 
     conn, cfg = main_env(monkeypatch, tmp_path)
-    page = WaitPage(ok_routes(**{REC: [(200, REC, LOADING)]}))
-    assert len(run_main(conn, cfg, page)) == 6
-    assert page.calls == [(linkedin.CARD_SELECTOR, "attached", 15000)] * 2
-    assert page.urls == [REC, TOP]
+    page = WaitPage(ok_routes(**{MATCH: [(200, MATCH, LOADING)]}))
+    assert len(run_main(conn, cfg, page)) == 9
+    assert page.calls == [(linkedin.RESULTS_READY, "attached", 15000)] * 3
+    assert page.urls == [MATCH, PREF, SEARCH]
     assert not any(u.startswith(VIEW) for u in page.urls)
 
 
@@ -546,53 +553,64 @@ def test_collect_main_wait_timeout_still_reads(monkeypatch, tmp_path):
             raise TimeoutError(selector)
 
     conn, cfg = main_env(monkeypatch, tmp_path)
-    assert len(run_main(conn, cfg, TimeoutPage(ok_routes()))) == 6
+    assert len(run_main(conn, cfg, TimeoutPage(ok_routes()))) == 9
 
 
 def test_collect_main_login_block_needs_login(monkeypatch, tmp_path):
     conn, cfg = main_env(monkeypatch, tmp_path)
-    page = NetPage(ok_routes(**{REC: [(200, "https://www.linkedin.com/authwall", "<p>x</p>")]}))
+    page = NetPage(ok_routes(**{MATCH: [(200, "https://www.linkedin.com/authwall", "<p>x</p>")]}))
     assert run_main(conn, cfg, page) == []
     assert linkedin.get_state(conn, "main")["state"] == "needs_login"
 
 
 def test_collect_main_429_retry_then_pause(monkeypatch, tmp_path):
     conn, cfg = main_env(monkeypatch, tmp_path)
-    ok = (200, REC, html("recommended.html"))
-    page = NetPage(ok_routes(**{REC: [(429, REC, ""), ok]}))
+    ok = (200, MATCH, html("search_results.html"))
+    page = NetPage(ok_routes(**{MATCH: [(429, MATCH, ""), ok]}))
     sleeps = []
     jobs = run_main(conn, cfg, page, sleeps=sleeps)
-    assert len(jobs) == 6 and page.visited.count(REC) == 2
+    assert len(jobs) == 9 and page.visited.count(MATCH) == 2
     assert any(60 <= s <= 120 for s in sleeps)
     assert linkedin.get_state(conn, "main")["state"] == "ok"
 
     linkedin.resume(conn, "main")
-    page = NetPage(ok_routes(**{REC: [(429, REC, "")]}))
+    page = NetPage(ok_routes(**{MATCH: [(429, MATCH, "")]}))
     assert run_main(conn, cfg, page) == []
-    assert page.visited.count(REC) == 2
+    assert page.visited.count(MATCH) == 2
     st = linkedin.get_state(conn, "main")
     assert st["state"] == "paused" and "429" in st["last_error"]
 
 
-def test_collect_main_top_applicant_premium(monkeypatch, tmp_path):
-    conn, cfg = main_env(monkeypatch, tmp_path)
-    prem = "https://www.linkedin.com/premium/products/?x=1"
-    page = NetPage(ok_routes(**{TOP: [(200, prem, html("premium.html"))]}))
-    info = {}
-    jobs = run_main(conn, cfg, page, info=info)
-    assert len(jobs) == 3 and info == {"top_applicant": "premium required"}
-
-
 def test_collect_main_no_cards_saves_page_and_reports(monkeypatch, tmp_path):
     conn, cfg = main_env(monkeypatch, tmp_path)
-    page = NetPage(ok_routes(**{REC: [(200, REC, html("recommended_loading.html"))]}))
+    page = NetPage(ok_routes(**{MATCH: [(200, MATCH, LOADING)]}))
     info = {}
     jobs = run_main(conn, cfg, page, info=info)
     assert linkedin.get_state(conn, "main")["state"] == "ok"
-    assert len(jobs) == 3
+    assert len(jobs) == 6
     saved = tmp_path / "li" / "main-no-cards.html"
-    assert saved.read_text().startswith("<!-- url: " + REC)
-    assert info["problems"] == [f"no job cards on recommended (page saved to {saved})"]
+    assert saved.read_text().startswith("<!-- url: " + MATCH)
+    assert info["problems"] == [f"no job cards on profile_match (page saved to {saved})"]
+
+
+def test_collect_main_missing_link(monkeypatch, tmp_path):
+    conn, cfg = main_env(monkeypatch, tmp_path)
+    landing = html("jobs_landing.html").replace("QUALIFICATION_LANDING", "OTHER")
+    assert list(linkedin.find_list_links(landing)) == ["preferences"]
+    page = NetPage(ok_routes(**{JOBS: [(200, JOBS, landing)]}))
+    info = {}
+    run_main(conn, cfg, page, info=info)
+    saved = tmp_path / "li" / "main-no-links.html"
+    assert info["problems"] == [f"no profile_match link on /jobs/ (page saved to {saved})"]
+    assert PREF in page.visited and SEARCH in page.visited and MATCH not in page.visited
+
+
+def test_collect_main_max_new_jobs(monkeypatch, tmp_path):
+    monkeypatch.setattr(linkedin, "MAX_NEW_JOBS", 4)
+    conn, cfg = main_env(monkeypatch, tmp_path)
+    page = NetPage(ok_routes())
+    assert len(run_main(conn, cfg, page)) == 4
+    assert SEARCH not in page.visited
 
 
 def test_collect_linkedin_reports_problems(monkeypatch, tmp_path):
@@ -615,16 +633,15 @@ def test_runner_main_includes_linkedin_jobs(monkeypatch, tmp_path):
     monkeypatch.setattr(runner, "collect", lambda settings, errors: [])
 
     def fake(conn, settings, info=None, **kw):
-        info["top_applicant"] = "premium required"
         return [linkedin._job(c, "Linux and Ansible Tower") for c in
-                linkedin.parse_cards(html("recommended.html"))]
+                linkedin.parse_results(html("search_results.html"))]
 
     monkeypatch.setattr(linkedin, "collect_main", fake)
     monkeypatch.setattr(runner.decide, "run", lambda job, code, settings, **kw: None)
     assert runner.main() == 0
     conn = runner.db.connect()
     summary = json.loads(conn.execute("SELECT summary_json FROM runs").fetchone()[0])
-    assert summary["collected"] == 3 and summary["top_applicant"] == "premium required"
+    assert summary["collected"] == 3
     assert conn.execute(
         "SELECT COUNT(*) FROM jobs WHERE source='linkedin_main'"
     ).fetchone()[0] == summary["kept"]
