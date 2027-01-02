@@ -151,7 +151,7 @@ Previous: [17. jobscout: a testing flag that turns the web login off, with a ban
 
 Start only after PR A is merged and the user says the captures are in `_captures/`: `main-capture-jobs.html`, `main-capture-preferences.html`, `main-capture-profile-match.html` and `main-capture-own-search.html`.
 
-- [ ] B1. Fixtures and the two parsers, built from the captures
+- [x] B1. Fixtures and the two parsers, built from the captures
   Files:
     - Modify: `jobscout/s01_collect/sources/linkedin.py` (constants after `COLLECTIONS`; new functions after `parse_cards`)
     - Create: `tests/fixtures/linkedin/jobs_landing.html`, `tests/fixtures/linkedin/search_results.html`

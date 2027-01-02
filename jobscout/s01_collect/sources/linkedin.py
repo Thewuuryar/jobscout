@@ -17,7 +17,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import quote, urlencode
+from urllib.parse import parse_qs, quote, urlencode, urljoin, urlsplit
 from zoneinfo import ZoneInfo
 
 from jobscout._shared import db
@@ -38,6 +38,11 @@ COLLECTIONS = (
     ("recommended", BASE_URL + "/jobs/collections/recommended/"),
     ("top_applicant", BASE_URL + "/jobs/collections/top-applicant/"),
 )
+JOBS_URL = BASE_URL + "/jobs/"
+# (name, origin query value) of the two "Show all" links on /jobs/ (LinkedIn layout of Jan 2027)
+LIST_ORIGINS = (("preferences", "PREFERENCES_LANDING"), ("profile_match", "QUALIFICATION_LANDING"))
+# one job card of a /jobs/search-results/ page; what `parse_results` reads as a card
+RESULTS_READY = 'div[role="button"][componentkey^="job-card-component-ref-"]'
 # delays in seconds, each a random value in the range
 CARD_DELAY = (1.5, 3)
 AFTER_LOAD_DELAY = (3, 5)
@@ -414,6 +419,108 @@ def parse_cards(html) -> list[dict]:
     parser.feed(html)
     parser.close()
     return [c for c in parser.cards if c["id"]]
+
+
+class _Results(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.cards = []
+        self.depth = 0  # open <div>s inside the current card, 0 = outside a card
+        self.p = -1  # index of the current <p> in the card, -1 = outside a <p>
+        self.n_p = 0
+        self.span = 0  # open <span>s inside the current <p>
+        self.title_span = False
+        self.text = ""
+
+    def handle_starttag(self, tag, attrs):
+        d = dict(attrs)
+        if not self.depth:
+            key = d.get("componentkey") or ""
+            if tag == "div" and d.get("role") == "button" and key.startswith(_CARD_KEY):
+                self.depth, self.n_p, self.p, self.text = 1, 0, -1, ""
+                self.cards.append({"id": re.sub(r"\D", "", key), "title": "", "company": "",
+                                   "location": "", "top_applicant": False})
+            return
+        if tag == "div":
+            self.depth += 1
+        elif tag == "p":
+            self.p, self.span, self.n_p = self.n_p, 0, self.n_p + 1
+        elif tag == "span" and self.p >= 0:
+            self.span += 1
+            if self.p == 0 and self.span == 1 and d.get("aria-hidden") == "true":
+                self.title_span = True
+
+    def handle_endtag(self, tag):
+        if not self.depth:
+            return
+        if tag == "div":
+            self.depth -= 1
+            if not self.depth:
+                self.cards[-1]["top_applicant"] = "top applicant" in self.text.lower()
+        elif tag == "p":
+            self.p = -1
+        elif tag == "span" and self.p >= 0:
+            self.span -= 1
+            if self.span == 0:
+                self.title_span = False
+
+    def handle_data(self, data):
+        if not self.depth:
+            return
+        self.text += " " + data
+        card = self.cards[-1]
+        if self.p == 0 and self.title_span and self.span == 1:
+            card["title"] = _line(card["title"] + " " + data)
+        elif self.p in (1, 2):
+            key = "company" if self.p == 1 else "location"
+            card[key] = _line(card[key] + " " + data)
+
+
+_CARD_KEY = "job-card-component-ref-"
+
+
+# Job cards of a /jobs/search-results/ page, captured 2027-01 from /jobs/search-results/.
+# Hooks: the card is `div[role=button][componentkey="job-card-component-ref-<id>"]` (the id is
+# the key's suffix; the inner div repeats the key but has no role, so it is not a card). Inside
+# it the first three `<p>` are title, company and location; the title is the `span[aria-hidden=
+# true]` (the other span is a screen-reader text like "Selected, <title> (Verified job)").
+# "Top applicant" is the card's own text ("You'd be a top applicant"). The classes are generated
+# (`g1z...`) and not used. Cards without id or title are skipped, duplicate ids dropped.
+def parse_results(html) -> list[dict]:
+    parser = _Results()
+    parser.feed(html)
+    parser.close()
+    seen, out = set(), []
+    for c in parser.cards:
+        if c["id"] and c["title"] and c["id"] not in seen:
+            seen.add(c["id"])
+            out.append(c)
+    return out
+
+
+def find_list_links(html) -> dict[str, str]:
+    """The "Show all" links of the /jobs/ page: {name: absolute url}.
+
+    An `<a>` to `/jobs/search-results/` whose `origin` is a `LIST_ORIGINS` value, with or without
+    the `JobSearchOrigin_` prefix the page puts on its "Show all" links. The job cards of the two
+    sections link to the same path and origins, so a link with `originToLandingJobPostings` (only
+    "Show all" has it) wins over a card link; otherwise the first match. The URL is kept as given."""
+    parser = _Anchors()
+    parser.feed(html)
+    parser.close()
+    found = {}  # name -> (is a card link, url)
+    for href, _ in parser.found:  # `_Anchors` unescapes the href
+        url = urljoin(BASE_URL, href)
+        parts = urlsplit(url)
+        if not parts.path.startswith("/jobs/search-results/"):
+            continue
+        query = parse_qs(parts.query)
+        origin = (query.get("origin") or [""])[0].removeprefix("JobSearchOrigin_")
+        card = "originToLandingJobPostings" not in query
+        for name, value in LIST_ORIGINS:
+            if origin == value and (name not in found or (found[name][0] and not card)):
+                found[name] = (card, url)
+    return {name: url for name, (_, url) in found.items()}
 
 
 class _Text(HTMLParser):

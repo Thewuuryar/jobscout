@@ -892,3 +892,26 @@ def test_post_linkedin_lookups_and_queue_shown(monkeypatch, tmp_path):
     assert started.wait(5)
     page = client.get("/linkedin", auth=AUTH).text
     assert "Look up now" in page and "Queued: <strong>2</strong>" in page
+
+
+def test_find_list_links():
+    base = "https://www.linkedin.com/jobs/search-results/"
+    assert linkedin.find_list_links(html("jobs_landing.html")) == {
+        "preferences": base + "?keywords=Platform+Engineer%2C+remote&origin=JobSearchOrigin_PREFERENCES_LANDING"
+        "&originToLandingJobPostings=3800000001%2C3800000002&geoId=90000001",
+        "profile_match": base + "?keywords=Infrastructure+Engineer&origin=JobSearchOrigin_QUALIFICATION_LANDING"
+        "&originToLandingJobPostings=3800000003%2C3800000004&geoId=90000001",
+    }
+    assert linkedin.find_list_links(html("recommended.html")) == {}
+
+
+def test_parse_results():
+    def card(id, title, company, location, top=False):
+        return {"id": id, "title": title, "company": company, "location": location, "top_applicant": top}
+
+    assert linkedin.parse_results(html("search_results.html")) == [
+        card("3803000001", "Senior Systems Engineer", "Acme Cloud", "Los Angeles, CA (Hybrid)"),
+        card("3803000002", "Site Reliability Engineer", "Globex", "United States (Remote)", True),
+        card("3803000003", "DevOps Engineer", "Initech", "Irvine, CA (On-site)"),
+    ]
+    assert linkedin.parse_results(LOADING) == []
