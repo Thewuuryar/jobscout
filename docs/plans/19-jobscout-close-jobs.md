@@ -261,7 +261,7 @@ Previous: [18. jobscout: LinkedIn main reads the new job lists and its own searc
   Risk: `job_detail`'s back link uses `j.grp`. It still goes to the job's group, where a closed job is hidden. That is acceptable.
   Escalate if: none.
 
-- [ ] 8. Update the docs
+- [x] 8. Update the docs
   Files:
     - Modify: `CONTEXT.md` (pipeline table: add step 5 `closed.sweep(): mark closed jobs`, s01_collect; renumber the Telegram step to 6; "Steps 1-6")
     - Modify: `jobscout/s01_collect/CONTEXT.md` (Inputs "Also": `closed.py`; one line in Outputs on `last_seen` and closing)

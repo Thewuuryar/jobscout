@@ -10,9 +10,10 @@ The runner (`jobscout/app/runner.py`, function main) runs these steps in order. 
 | 2 | collect from each source, including the LinkedIn main account | s01_collect | [s01_collect](jobscout/s01_collect/CONTEXT.md) |
 | 3 | run(): dedupe, filter, insert | s01_collect | [s01_collect](jobscout/s01_collect/CONTEXT.md) |
 | 4 | score_unscored() | s02_score | [s02_score](jobscout/s02_score/CONTEXT.md) |
-| 5 | send_run_summary() | s04_notify | [s04_notify](jobscout/s04_notify/CONTEXT.md) |
+| 5 | closed.sweep(): mark closed jobs | s01_collect | [s01_collect](jobscout/s01_collect/CONTEXT.md) |
+| 6 | send_run_summary() | s04_notify | [s04_notify](jobscout/s04_notify/CONTEXT.md) |
 
-Steps 1-5 are one run, started by the schedule or by hand. main() also opens and closes the runs row (see [app](jobscout/app/CONTEXT.md)).
+Steps 1-6 are one run, started by the schedule or by hand. main() also opens and closes the runs row (see [app](jobscout/app/CONTEXT.md)).
 
 ## Started by the user, not the runner
 

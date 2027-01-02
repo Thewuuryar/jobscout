@@ -20,6 +20,7 @@ Also:
 - `sources/linkedin.py`: collect_main(conn, settings, info) reads /jobs/, the two lists found by find_list_links and the search_url own search, parsed by parse_results. It sets `_top_applicant` on each job. Markup last captured 2027-01; to re-check, use `cli linkedin-capture`.
 - `normalize.py`: dedup_key, parse_location, parse_salary_text, remote_type, annual_pay
 - `filters.py`: apply(job, settings, conn)
+- `closed.py`: sweep(conn, settings, dry_run=False) marks closed jobs (age limit plus a capped link check)
 
 Called by: `collect()` (through `source_list()`) and `collect_linkedin()` in `../app/runner.py`. Then `run()` there dedupes with normalize.dedup_key and filters with filters.apply.
 
@@ -35,6 +36,7 @@ Do NOT load: `../s02_score/`, `../s03_tailor/`, `../s04_notify/`, `../app/web/te
 
 - Job dicts with the 16 keys of JOB_COLUMNS (`../app/runner.py`).
 - jobs rows with grp `unscored` or `review`, plus the run summary counts.
+- `run()` sets `jobs.last_seen` when a source lists a job again. `closed.sweep()` sets `closed_at` and `closed_reason` (settings: `closing:`).
 - The runner also sets `_collector` (the source name) on each job, and a source may set `_review_reason`. Neither is a column itself; `run()` uses `_collector` to pick `settings.for_source(name)` and to fill `jobs.collector`, and `_review_reason` to send the job to Review.
 
 ## Adding a source
