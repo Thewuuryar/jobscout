@@ -131,3 +131,15 @@ def test_jobs_table_is_sortable(monkeypatch, tmp_path):
     assert '<table id="jobs"' in text
     assert 'data-sort="num"' in text and "<th data-sort=\"num\" data-first=\"desc\"" in text
     assert 'data-v="208000.0"' in text
+
+
+def test_top_applicant_badge(monkeypatch, tmp_path):
+    conn = setup_env(monkeypatch, tmp_path)
+    marked = add_job(conn, dedup_key="a", title="Marked Job", top_applicant=1)
+    other = add_job(conn, dedup_key="b", title="Other Job")
+    client = TestClient(app)
+    text = client.get("/?grp=unscored", auth=AUTH).text
+    assert "Marked Job" in text and "Other Job" in text
+    assert text.count("Top applicant") == 1
+    assert "· Top applicant" in client.get(f"/jobs/{marked}", auth=AUTH).text
+    assert "Top applicant" not in client.get(f"/jobs/{other}", auth=AUTH).text

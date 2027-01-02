@@ -18,6 +18,8 @@ def _migrate(conn):
     for col in ("trace_json", "verdict", "verdict_reason", "verdict_at"):
         if col not in cols:
             conn.execute(f"ALTER TABLE jobs ADD COLUMN {col} TEXT")
+    if "top_applicant" not in cols:
+        conn.execute("ALTER TABLE jobs ADD COLUMN top_applicant INTEGER")
     conn.commit()
 
 

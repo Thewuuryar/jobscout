@@ -1,6 +1,6 @@
 <tr id="job-{{ j.id }}">
   <td><input type="checkbox" name="ids" value="{{ j.id }}" form="score-selected"></td>
-  <td><a href="/jobs/{{ j.id }}">{{ j.title }}</a></td>
+  <td><a href="/jobs/{{ j.id }}">{{ j.title }}</a>{% if j.top_applicant %} <span style="background: #bbf7d0; padding: 0 0.3em; font-size: 0.85em" title="LinkedIn marked you a top applicant">Top applicant</span>{% endif %}</td>
   <td>{{ j.company }}</td>
   <td>{{ j.location or "" }}</td>
   <td>{{ j.remote_type or "" }}</td>

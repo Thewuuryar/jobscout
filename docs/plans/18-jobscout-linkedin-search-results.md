@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 # 18. jobscout: LinkedIn main reads the new job lists and its own search
 Goal: `linkedin_main` finds jobs again. It opens `/jobs/`, follows the "Jobs based on your preferences" and "Jobs that match your profile" links, runs one search built from the settings, and stores LinkedIn's "Top applicant" mark on each new job, shown in the web UI.
@@ -151,7 +151,7 @@ Previous: [17. jobscout: a testing flag that turns the web login off, with a ban
 
 Start only after PR A is merged and the user says the captures are in `_captures/`: `main-capture-jobs.html`, `main-capture-preferences.html`, `main-capture-profile-match.html` and `main-capture-own-search.html`.
 
-- [ ] B1. Fixtures and the two parsers, built from the captures
+- [x] B1. Fixtures and the two parsers, built from the captures
   Files:
     - Modify: `jobscout/s01_collect/sources/linkedin.py` (constants after `COLLECTIONS`; new functions after `parse_cards`)
     - Create: `tests/fixtures/linkedin/jobs_landing.html`, `tests/fixtures/linkedin/search_results.html`
@@ -182,7 +182,7 @@ Start only after PR A is merged and the user says the captures are in `_captures
   Risk: the capture markup is server-driven with generated class names. Prefer stable hooks (data attributes, `href` paths, `aria-label`, URNs) over class names, and say in the comment which hook is used.
   Escalate if: the jobs capture has no `<a href>` carrying `PREFERENCES_LANDING` or `QUALIFICATION_LANDING` (for example, the links are JS buttons). Also escalate if a results capture has no job id in any of the forms above, or if `detect_block` on a capture is not `ok`. Then report what the capture shows and stop.
 
-- [ ] B2. `collect_main` reads /jobs/, both lists and the own search
+- [x] B2. `collect_main` reads /jobs/, both lists and the own search
   Files:
     - Modify: `jobscout/s01_collect/sources/linkedin.py` (`_job`, `collect_main`)
     - Modify: `jobscout/app/runner.py` (delete lines 390–391)
@@ -213,7 +213,7 @@ Start only after PR A is merged and the user says the captures are in `_captures
   Risk: many existing tests hard-code the old visit order. Update their routes and expectations, but keep what each test checks.
   Escalate if: a test outside `tests/test_linkedin.py` and `tests/test_runner.py` fails because of `collect_main`.
 
-- [ ] B3. Store `top_applicant` on new jobs
+- [x] B3. Store `top_applicant` on new jobs
   Files:
     - Modify: `jobscout/_shared/schema.sql` (jobs table, after `verdict_at`)
     - Modify: `jobscout/_shared/db.py` (`_migrate`)
@@ -228,7 +228,7 @@ Start only after PR A is merged and the user says the captures are in `_captures
   Risk: an existing database gains the column on the next `connect()`. `_migrate` is a no-op once it's done.
   Escalate if: `NEW_COLUMNS` doesn't exist in `tests/test_db.py` under that name.
 
-- [ ] B4. Show the Top applicant badge in the web UI
+- [x] B4. Show the Top applicant badge in the web UI
   Files:
     - Modify: `jobscout/app/web/app.py` (`_view`, lines 165–190)
     - Modify: `jobscout/app/web/templates/_job_row.html` (line 3)
@@ -243,7 +243,7 @@ Start only after PR A is merged and the user says the captures are in `_captures
   Risk: any test row built without the column would raise `IndexError`. It can't, because rows come from `SELECT *` after `_migrate`.
   Escalate if: another page renders `_view` from a query that doesn't select all columns.
 
-- [ ] B5. Move smoke to the new lists and remove the old collection code
+- [x] B5. Move smoke to the new lists and remove the old collection code
   Files:
     - Modify: `jobscout/app/cli.py` (`_smoke_account` 74–109, `smoke_linkedin` print at 132, the `--linkedin` help at 344–345)
     - Modify: `jobscout/s01_collect/sources/linkedin.py` (delete `COLLECTIONS`, `CARD_SELECTOR` and `parse_cards` if nothing else uses them; update the module docstring)
@@ -257,7 +257,7 @@ Start only after PR A is merged and the user says the captures are in `_captures
   Risk: `test_capture_saves_page` (A3) asserts `data-occludable-job-id: 3` from `recommended.html`. It still passes because the fixture is kept.
   Escalate if: `parse_cards` is used outside `linkedin.py`, `cli.py` and tests.
 
-- [ ] B6. Update the docs
+- [x] B6. Update the docs
   Files:
     - Modify: `README.md` (LinkedIn section: line 118, line 129, line 132, line 140)
     - Modify: `jobscout/s01_collect/CONTEXT.md` (the `sources/linkedin.py` bullet, line 20)
@@ -273,7 +273,7 @@ Start only after PR A is merged and the user says the captures are in `_captures
   Risk: none; text only.
   Escalate if: `tests/test_docs_links.py` checks CONTEXT.md content that the new text breaks.
 
-- [ ] B7. Close the plan and open PR B
+- [x] B7. Close the plan and open PR B
   Files:
     - Modify: `docs/plans/18-jobscout-linkedin-search-results.md` (front matter and ticks)
     - Modify: `docs/plans/_index.md` (regenerated)

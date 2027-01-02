@@ -115,7 +115,7 @@ PDFs are written to `/output/<job id>-<company>-<YYYYMMDD>.pdf` (folder set by `
 
 Logged-in LinkedIn is off until you set `linkedin.enabled` in the settings. It uses two accounts, each with its own browser profile:
 
-- **main** reads only the Recommended and Top applicant collections and the job pages listed there.
+- **main** opens https://www.linkedin.com/jobs/, follows its "Jobs based on your preferences" and "Jobs that match your profile" links, runs one search built from your titles and places, and opens the job pages listed there. Jobs LinkedIn marks "Top applicant" show a Top applicant badge in the job list.
 - **mock** only looks up the employer's apply link, and only for LinkedIn jobs you shortlist.
 
 Set these environment variables (see `.env.example`). An account without both of its variables is skipped:
@@ -126,18 +126,16 @@ Set these environment variables (see `.env.example`). An account without both of
 
 Caps and delays:
 
-- Each account has a daily cap in the settings: `linkedin.main_pages_per_day` (collection pages) and `linkedin.mock_lookups_per_day` (apply-link lookups). Days are counted in Pacific time.
+- Each account has a daily cap in the settings: `linkedin.main_pages_per_day` (default 10) counts `/jobs/`, the two lists and the own search, 4 pages per run. Job pages are not counted, but a run opens at most 30 new job pages. `linkedin.mock_lookups_per_day` counts apply-link lookups. Days are counted in Pacific time.
 - The tool waits a random 1.5–3 s per card, 3–5 s after a page load, 2–4 s between pages, 5–8 s between collections and 2 s between apply-link lookups. After an HTTP 429 it waits 60–120 s and tries once more.
 
-Pauses: a captcha, a checkpoint or a second HTTP 429 pauses that account for 24 hours. Every page then shows a banner, and the `/linkedin` page has a **Resume now** button. The tool never solves a captcha. A captcha or checkpoint pause saves the page as /linkedin/<account>-blocked.html (on the server /opt/stacks/jobscout/linkedin/), with its URL on the first line, so you can check whether the block was real. LinkedIn loads an invisible reCAPTCHA on normal pages; that alone doesn't count as a captcha. A Recommended or Top applicant page that shows no job cards is saved as /linkedin/main-no-cards.html and listed as a run error. Every saved page is also kept in /linkedin/saved/ with the time in its name (the newest 10 per kind).
+Pauses: a captcha, a checkpoint or a second HTTP 429 pauses that account for 24 hours. Every page then shows a banner, and the `/linkedin` page has a **Resume now** button. The tool never solves a captcha. A captcha or checkpoint pause saves the page as /linkedin/<account>-blocked.html (on the server /opt/stacks/jobscout/linkedin/), with its URL on the first line, so you can check whether the block was real. LinkedIn loads an invisible reCAPTCHA on normal pages; that alone doesn't count as a captcha. A list page that shows no job cards is saved as /linkedin/main-no-cards.html, and a /jobs/ page without one of the two links as /linkedin/main-no-links.html. Both are listed as run errors. Every saved page is also kept in /linkedin/saved/ with the time in its name (the newest 10 per kind).
 
 A run lists every enabled LinkedIn account that is paused or failed to log in as an error (for example linkedin_main: paused (captcha shown)), so the run shows as error until the account is ok again.
 
 Login: the first run (or the smoke command) logs in with the saved email and password. If LinkedIn asks for a PIN, the account goes to `needs_pin` and the banner says so. Open `/linkedin`, type the PIN and submit it within 10 minutes. After that the login is kept in the browser profile. When the login or PIN form can't be found, the account goes to `needs_login`, and the page is saved as `/linkedin/<account>-login-failed.html` (on the server `/opt/stacks/jobscout/linkedin/`) to help fix the selectors.
 
-Top applicant needs LinkedIn Premium. When LinkedIn redirects it to a Premium page, the collection is skipped and the run summary says so.
-
-To check the setup, run `docker exec -it jobscout python -m jobscout.app.cli smoke --linkedin`. It runs only this check, and it works before you enable LinkedIn. It logs in both accounts, reads one Recommended page with main (no job pages), then prints the card count and each account's state, for example `main: ok` or `mock: needs_pin (...)`. An account without credentials shows `not configured`. A paused account is reported and skipped. It saves no jobs and changes no settings; it only updates the account state. Exit code 0 means every configured account is `ok` and at least one card was found. Open `/linkedin` when it tells you to enter a PIN.
+To check the setup, run `docker exec -it jobscout python -m jobscout.app.cli smoke --linkedin`. It runs only this check, and it works before you enable LinkedIn. It logs in both accounts, reads the preferences list with main (no job pages), then prints `preferences cards: N` and each account's state, for example `main: ok` or `mock: needs_pin (...)`. An account without credentials shows `not configured`. A paused account is reported and skipped. It saves no jobs and changes no settings; it only updates the account state. Exit code 0 means every configured account is `ok` and at least one card was found. Open `/linkedin` when it tells you to enter a PIN.
 
 To see what JobScout gets from a LinkedIn page, run `docker exec -it jobscout python -m jobscout.app.cli linkedin-capture jobs` (or `own-search`, or a full LinkedIn URL with `--name NAME`). It logs in as main, opens the page, waits 15 s, and saves it as `/linkedin/main-capture-NAME.html` (on the server `/opt/stacks/jobscout/linkedin/`). It also prints counts of a few job markers. It counts as one page against `linkedin.main_pages_per_day`. Don't commit captures: they contain your name and session data.
 

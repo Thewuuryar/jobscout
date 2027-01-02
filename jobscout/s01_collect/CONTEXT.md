@@ -17,7 +17,7 @@ Also:
 - `sources/himalayas.py`: Himalayas search API, remote jobs open to the US
 - `sources/remoteok.py`: RemoteOK API (links back to Remote OK)
 - `sources/_http.py`: get(), the one HTTP GET they use (honest User-Agent, 60 s timeout)
-- `sources/linkedin.py`: collect_main(conn, settings, info), the LinkedIn main account
+- `sources/linkedin.py`: collect_main(conn, settings, info) reads /jobs/, the two lists found by find_list_links and the search_url own search, parsed by parse_results. It sets `_top_applicant` on each job. Markup last captured 2027-01; to re-check, use `cli linkedin-capture`.
 - `normalize.py`: dedup_key, parse_location, parse_salary_text, remote_type, annual_pay
 - `filters.py`: apply(job, settings, conn)
 

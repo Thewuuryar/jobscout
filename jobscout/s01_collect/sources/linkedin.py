@@ -1,6 +1,6 @@
 """Logged-in LinkedIn: per-account state, block detection, daily caps and login.
 
-Accounts are `main` (reads collections) and `mock` (looks up apply links). Each has its own
+Accounts are `main` (reads the job lists on /jobs/) and `mock` (looks up apply links). Each has its own
 Playwright persistent profile and its own state in `kv["li_<account>"]`. Captchas are never
 solved: a captcha or checkpoint pauses the account for 24 h. Playwright is imported lazily by
 the callers; nothing here needs a browser except `open_context` and `ensure_login`.
@@ -17,7 +17,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import quote, urlencode
+from urllib.parse import parse_qs, quote, urlencode, urljoin, urlsplit
 from zoneinfo import ZoneInfo
 
 from jobscout._shared import db
@@ -33,19 +33,20 @@ PIN_WAIT_S = 600
 PIN_POLL_S = 5
 SAVED_KEEP = 10
 BASE_URL = "https://www.linkedin.com"
-# (name, url): the only two pages the main account reads
-COLLECTIONS = (
-    ("recommended", BASE_URL + "/jobs/collections/recommended/"),
-    ("top_applicant", BASE_URL + "/jobs/collections/top-applicant/"),
-)
+JOBS_URL = BASE_URL + "/jobs/"
+# (name, origin query value) of the two "Show all" links on /jobs/ (LinkedIn layout of Jan 2027)
+LIST_ORIGINS = (("profile_match", "QUALIFICATION_LANDING"), ("preferences", "PREFERENCES_LANDING"))
+# job pages aren't counted against the daily cap; this bounds one run
+MAX_NEW_JOBS = 30
+# one job card of a /jobs/search-results/ page; what `parse_results` reads as a card
+RESULTS_READY = 'div[role="button"][componentkey^="job-card-component-ref-"]'
 # delays in seconds, each a random value in the range
 CARD_DELAY = (1.5, 3)
 AFTER_LOAD_DELAY = (3, 5)
 BETWEEN_PAGES_DELAY = (2, 4)
-BETWEEN_COLLECTIONS_DELAY = (5, 8)
+BETWEEN_LISTS_DELAY = (5, 8)
 RETRY_429_DELAY = (60, 120)
 # LinkedIn renders the job cards after `load`; wait for the first one before reading the page
-CARD_SELECTOR = "li[data-occludable-job-id]"
 READY_WAIT_MS = 15_000
 BETWEEN_LOOKUPS_DELAY = 2
 QUEUE_KEY = "li_lookup_queue"
@@ -346,7 +347,7 @@ def ensure_login(page, account, conn, sleep=time.sleep) -> bool:
     return _fail(conn, account, "login did not finish")
 
 
-# --- main account: collections -------------------------------------------------------------
+# --- main account: job lists -------------------------------------------------------------
 
 _BLOCK = {"br", "p", "li", "ul", "ol", "div", "h1", "h2", "h3", "h4", "h5", "h6", "tr"}
 
@@ -359,61 +360,106 @@ def _line(text):
     return " ".join((text or "").split())
 
 
-class _Cards(HTMLParser):
-    """Cards of a collection page. A field's text is read until its element closes."""
-
+class _Results(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.cards = []
-        self.field = None  # [key, tag, depth]
+        self.depth = 0  # open <div>s inside the current card, 0 = outside a card
+        self.p = -1  # index of the current <p> in the card, -1 = outside a <p>
+        self.n_p = 0
+        self.span = 0  # open <span>s inside the current <p>
+        self.title_span = False
+        self.text = ""
 
     def handle_starttag(self, tag, attrs):
-        d, classes = dict(attrs), _classes(attrs)
-        if self.field:
-            if tag == self.field[1]:
-                self.field[2] += 1
+        d = dict(attrs)
+        if not self.depth:
+            key = d.get("componentkey") or ""
+            if tag == "div" and d.get("role") == "button" and key.startswith(_CARD_KEY):
+                self.depth, self.n_p, self.p, self.text = 1, 0, -1, ""
+                self.cards.append({"id": re.sub(r"\D", "", key), "title": "", "company": "",
+                                   "location": "", "top_applicant": False})
             return
-        if tag == "li" and "data-occludable-job-id" in d:
-            self.cards.append(
-                {"id": (d["data-occludable-job-id"] or "").strip(), "title": "", "company": "",
-                 "location": ""}
-            )
-        elif not self.cards:
-            return
-        elif tag == "div" and "job-card-container" in classes and d.get("data-job-id"):
-            if not self.cards[-1]["id"]:
-                self.cards[-1]["id"] = d["data-job-id"].rsplit(":", 1)[-1].strip()
-        elif tag == "a" and "job-card-list__title" in classes:
-            self.field = ["title", tag, 1]
-        elif "job-card-container__primary-description" in classes:
-            self.field = ["company", tag, 1]
-        elif tag == "li" and "job-card-container__metadata-item" in classes:
-            if not self.cards[-1]["location"]:
-                self.field = ["location", tag, 1]
+        if tag == "div":
+            self.depth += 1
+        elif tag == "p":
+            self.p, self.span, self.n_p = self.n_p, 0, self.n_p + 1
+        elif tag == "span" and self.p >= 0:
+            self.span += 1
+            if self.p == 0 and self.span == 1 and d.get("aria-hidden") == "true":
+                self.title_span = True
 
     def handle_endtag(self, tag):
-        if self.field and tag == self.field[1]:
-            self.field[2] -= 1
-            if self.field[2] == 0:
-                self.field = None
+        if not self.depth:
+            return
+        if tag == "div":
+            self.depth -= 1
+            if not self.depth:
+                self.cards[-1]["top_applicant"] = "top applicant" in self.text.lower()
+        elif tag == "p":
+            self.p = -1
+        elif tag == "span" and self.p >= 0:
+            self.span -= 1
+            if self.span == 0:
+                self.title_span = False
 
     def handle_data(self, data):
-        if self.field:
-            card = self.cards[-1]
-            card[self.field[0]] = _line(card[self.field[0]] + " " + data)
+        if not self.depth:
+            return
+        self.text += " " + data
+        card = self.cards[-1]
+        if self.p == 0 and self.title_span and self.span == 1:
+            card["title"] = _line(card["title"] + " " + data)
+        elif self.p in (1, 2):
+            key = "company" if self.p == 1 else "location"
+            card[key] = _line(card[key] + " " + data)
 
 
-def parse_cards(html) -> list[dict]:
-    """Job cards of a collection page: [{"id", "title", "company", "location"}].
+_CARD_KEY = "job-card-component-ref-"
 
-    Selectors: card `li[data-occludable-job-id]` (id also in `div.job-card-container
-    [data-job-id="urn:li:fs_normalized_jobPosting:<id>"]`), title `a.job-card-list__title`,
-    company `.job-card-container__primary-description`, location the first
-    `li.job-card-container__metadata-item`. Cards without an id are skipped."""
-    parser = _Cards()
+
+# Job cards of a /jobs/search-results/ page, captured 2027-01 from /jobs/search-results/.
+# Hooks: the card is `div[role=button][componentkey="job-card-component-ref-<id>"]` (the id is
+# the key's suffix; the inner div repeats the key but has no role, so it is not a card). Inside
+# it the first three `<p>` are title, company and location; the title is the `span[aria-hidden=
+# true]` (the other span is a screen-reader text like "Selected, <title> (Verified job)").
+# "Top applicant" is the card's own text ("You'd be a top applicant"). The classes are generated
+# (`g1z...`) and not used. Cards without id or title are skipped, duplicate ids dropped.
+def parse_results(html) -> list[dict]:
+    parser = _Results()
     parser.feed(html)
     parser.close()
-    return [c for c in parser.cards if c["id"]]
+    seen, out = set(), []
+    for c in parser.cards:
+        if c["id"] and c["title"] and c["id"] not in seen:
+            seen.add(c["id"])
+            out.append(c)
+    return out
+
+
+def find_list_links(html) -> dict[str, str]:
+    """The "Show all" links of the /jobs/ page: {name: absolute url}.
+
+    An `<a>` to `/jobs/search-results/` whose `origin` is a `LIST_ORIGINS` value, with or without
+    the `JobSearchOrigin_` prefix the page puts on its "Show all" links. The job cards of the two
+    sections link to the same path and origins, so a link with `originToLandingJobPostings` (only
+    "Show all" has it) wins over a card link; otherwise the first match. The URL is kept as given."""
+    parser = _Anchors()
+    parser.feed(html)
+    parser.close()
+    found = {}  # name -> (is a card link, url)
+    for href, _ in parser.found:  # `_Anchors` unescapes the href
+        url = urljoin(BASE_URL, href)
+        parts = urlsplit(url)
+        if not parts.path.startswith("/jobs/search-results/"):
+            continue
+        query = parse_qs(parts.query)
+        origin = (query.get("origin") or [""])[0].removeprefix("JobSearchOrigin_")
+        card = "originToLandingJobPostings" not in query
+        for name, value in LIST_ORIGINS:
+            if origin == value and (name not in found or (found[name][0] and not card)):
+                found[name] = (card, url)
+    return {name: url for name, (_, url) in found.items()}
 
 
 class _Text(HTMLParser):
@@ -555,6 +601,7 @@ def _job(card, description):
         "salary_source": None,
         "description": description,
         "posted_at": None,
+        "_top_applicant": bool(card.get("top_applicant")),
     }
 
 
@@ -588,13 +635,13 @@ def search_url(settings) -> str | None:
 
 
 def collect_main(conn, settings, info=None, sleep=time.sleep, browser=None, now=None) -> list[dict]:
-    """Read the main account's Recommended and Top applicant collections and their job pages.
+    """Read the main account's /jobs/ page, the two lists it links to and one own search, then their job pages.
 
     Runs only when linkedin is enabled, both LINKEDIN_MAIN_* variables are set and the account
-    can act. Up to `main_pages_per_day` pages in total, counting each collection page against
-    the cap (job view pages are not counted). `info` (a dict) receives notes such as
-    info["top_applicant"] = "premium required"; info["problems"] (a list) receives one line per
-    collection page that gave no cards. `browser(account)` is a context manager
+    can act. Counts 4 pages per run (/jobs/, two lists, own search) against `main_pages_per_day`
+    (job view pages are not counted). Takes at most MAX_NEW_JOBS new jobs per run. `info` (a
+    dict) receives info["problems"] (a list): one line per list link missing on /jobs/ and per
+    results page that gave no cards. `browser(account)` is a context manager
     yielding a Playwright-like context (tests inject a fake)."""
     email, password = _creds("main")
     if not (settings.linkedin.enabled and email and password):
@@ -610,18 +657,30 @@ def collect_main(conn, settings, info=None, sleep=time.sleep, browser=None, now=
         page = context.new_page()
         if not ensure_login(page, "main", conn, sleep=sleep):
             return jobs
-        for n, (name, url) in enumerate(COLLECTIONS):
+        if not _load(page, JOBS_URL, conn, sleep, count=True, now=now):
+            return jobs
+        links = find_list_links(page.content())
+        targets = [(name, links[name]) for name, _ in LIST_ORIGINS if name in links]
+        own = search_url(settings)
+        if own is not None:
+            targets.append(("own_search", own))
+        missing = [name for name, _ in LIST_ORIGINS if name not in links]
+        if missing:
+            path = _save_page(page, "main", "no-links")
+            for name in missing:
+                log.warning("linkedin main: no %s link on /jobs/; page saved to %s", name, path)
+                if info is not None:
+                    info.setdefault("problems", []).append(
+                        f"no {name} link on /jobs/ (page saved to {path})"
+                    )
+        for n, (name, url) in enumerate(targets):
             if n:
-                _wait(sleep, BETWEEN_COLLECTIONS_DELAY)
+                _wait(sleep, BETWEEN_LISTS_DELAY)
             if not can_act(conn, "main", settings, now):
                 break
-            if not _load(page, url, conn, sleep, count=True, now=now, ready=CARD_SELECTOR):
+            if not _load(page, url, conn, sleep, count=True, now=now, ready=RESULTS_READY):
                 return jobs
-            if "premium" in (page.url or "").lower():
-                if info is not None:
-                    info[name] = "premium required"
-                continue
-            cards = parse_cards(page.content())
+            cards = parse_results(page.content())
             if not cards:
                 path = _save_page(page, "main", "no-cards")
                 log.warning("linkedin main: no job cards on %s; page saved to %s", name, path)
@@ -634,6 +693,8 @@ def collect_main(conn, settings, info=None, sleep=time.sleep, browser=None, now=
                 if card["id"] in known:
                     continue
                 known.add(card["id"])
+                if len(jobs) >= MAX_NEW_JOBS:
+                    return jobs
                 _wait(sleep, CARD_DELAY)
                 if not _load(page, f"{BASE_URL}/jobs/view/{card['id']}/", conn, sleep, now=now):
                     return jobs
