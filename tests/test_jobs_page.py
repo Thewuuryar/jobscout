@@ -143,3 +143,48 @@ def test_top_applicant_badge(monkeypatch, tmp_path):
     assert text.count("Top applicant") == 1
     assert "· Top applicant" in client.get(f"/jobs/{marked}", auth=AUTH).text
     assert "Top applicant" not in client.get(f"/jobs/{other}", auth=AUTH).text
+
+
+def test_closed_job_hidden_and_listed_under_closed(monkeypatch, tmp_path):
+    conn = setup_env(monkeypatch, tmp_path)
+    add_job(conn, dedup_key="a", title="Open Job", grp="match")
+    add_job(
+        conn, dedup_key="b", title="Gone Job", grp="match",
+        closed_at="2026-12-31T00:00:00+00:00", closed_reason="page says filled",
+    )
+    client = TestClient(app)
+    text = client.get("/?grp=match", auth=AUTH).text
+    assert "Open Job" in text and "Gone Job" not in text
+    assert "<strong>match (1)</strong>" in text and "closed (1)" in text
+    text = client.get("/?grp=closed", auth=AUTH).text
+    assert "Gone Job" in text and "Open Job" not in text
+    assert "<strong>closed (1)</strong>" in text
+
+
+def test_reopen_shows_job_again(monkeypatch, tmp_path):
+    conn = setup_env(monkeypatch, tmp_path)
+    job = add_job(
+        conn, title="Gone Job", grp="match", closed_at="2026-12-31T00:00:00+00:00",
+        closed_reason="page says filled", close_strikes=2,
+    )
+    client = TestClient(app)
+    detail = client.get(f"/jobs/{job}", auth=AUTH).text
+    assert "page says filled" in detail and f'action="/jobs/{job}/reopen"' in detail
+    r = client.post(f"/jobs/{job}/reopen", auth=AUTH, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == f"/jobs/{job}"
+    row = conn.execute("SELECT * FROM jobs WHERE id=?", (job,)).fetchone()
+    assert row["closed_at"] is None and row["closed_reason"] is None
+    assert row["close_strikes"] == 0 and row["keep_open"] == 1
+    assert "Gone Job" in client.get("/?grp=match", auth=AUTH).text
+    assert client.post("/jobs/9999/reopen", auth=AUTH).status_code == 404
+
+
+def test_run_close(monkeypatch, tmp_path):
+    setup_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(app_module, "_run_thread", None)
+    calls = record_runs(monkeypatch)
+    client = TestClient(app)
+    assert "Check for closed jobs" in client.get("/", auth=AUTH).text
+    assert "Run started" in client.post("/run/close", auth=AUTH).text
+    wait_for(calls)
+    assert calls == [(45, ("--close",))]

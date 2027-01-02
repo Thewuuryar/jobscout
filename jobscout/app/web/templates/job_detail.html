@@ -19,6 +19,12 @@
     {% for s in j.statuses %}<option value="{{ s }}"{% if s == j.status %} selected{% endif %}>{{ s }}</option>{% endfor %}
   </select>
 </p>
+{% if j.closed_at %}
+<p>Closed {{ j.closed_at }}: {{ j.closed_reason }}</p>
+<form method="post" action="/jobs/{{ j.id }}/reopen">
+  <button type="submit">Reopen</button>
+</form>
+{% endif %}
 
 <h2>Your verdict</h2>
 {% if j.verdict %}

@@ -17,6 +17,7 @@
   <p>
     <button hx-post="/run/score" hx-target="#run-result" hx-swap="innerHTML">Score unscored</button>
     <button hx-post="/run/rescore" hx-target="#run-result" hx-swap="innerHTML" hx-confirm="{% if ai %}Rescore every job except applied and rejected? This calls the model once per job.{% else %}Regroup every job except applied and rejected by code only? No model calls.{% endif %}">Rescore all</button>
+    <button hx-post="/run/close" hx-target="#run-result" hx-swap="innerHTML">Check for closed jobs</button>
     {% if not ai %}<small>AI is off: scoring is code only.</small>{% endif %}
   </p>
 </details>
@@ -30,6 +31,8 @@
         &ndash; scored {{ last_run.summary.get("scored", 0) }}, unscored left {{ last_run.summary.get("unscored_left", 0) }}
       {% elif mode == "rescore" %}
         &ndash; scored {{ last_run.summary.get("scored", 0) }}, failed {{ last_run.summary.get("failed", 0) }}, left {{ last_run.summary.get("left", 0) }}
+      {% elif mode == "close" %}
+        &ndash; checked {{ last_run.summary.get("checked", 0) }}, closed {{ last_run.summary.get("closed", 0) }}, unknown {{ last_run.summary.get("unknown", 0) }}
       {% else %}
       &ndash; collected {{ last_run.summary.get("collected", 0) }},
       new {{ last_run.summary.get("new", 0) }},
@@ -37,6 +40,7 @@
       {% if last_run.summary.get("dropped") %}
         (dropped: {% for reason, n in last_run.summary["dropped"].items() %}{{ reason }} {{ n }}{% if not loop.last %}, {% endif %}{% endfor %})
       {% endif %}
+      {% if last_run.summary.get("closing") %}, closed {{ last_run.summary.closing.get("closed", 0) }}{% endif %}
       {% endif %}
       {% for e in last_run.summary.get("errors", []) %}<br>error: {{ e }}{% endfor %}
     {% endif %}
@@ -57,6 +61,7 @@
     {% if g == grp %}<strong>{{ g }} ({{ counts.get(g, 0) }})</strong>{% else %}<a href="/?grp={{ g }}{% if source %}&source={{ source|urlencode }}{% endif %}">{{ g }} ({{ counts.get(g, 0) }})</a>{% endif %}
     {% if not loop.last %} | {% endif %}
   {% endfor %}
+  | {% if grp == "closed" %}<strong>closed ({{ closed_count }})</strong>{% else %}<a href="/?grp=closed{% if source %}&source={{ source|urlencode }}{% endif %}">closed ({{ closed_count }})</a>{% endif %}
 </p>
 {% if scored is not none %}<p>Scored {{ scored }} selected jobs{% if failed %}; {{ failed }} model calls failed and those jobs were left as they were{% endif %}.</p>{% endif %}
 <form id="score-selected" method="post" action="/jobs/score-selected"><input type="hidden" name="grp" value="{{ grp }}"><button name="mode" value="code">Score selected with code</button> <button name="mode" value="ai"{% if not ai %} disabled title="AI is off"{% endif %}>Score selected with AI</button> <small>Code: instant, keeps the stored AI answers. AI: one model call per job, at most 20.</small></form>

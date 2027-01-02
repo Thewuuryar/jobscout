@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 from jobscout.s04_notify import telegram
 from jobscout.s02_score import decide, score
-from jobscout.s01_collect import filters, normalize
+from jobscout.s01_collect import closed, filters, normalize
 from jobscout._shared import db, settings as settings_mod
 
 log = logging.getLogger(__name__)
@@ -151,6 +151,12 @@ def run(conn, settings, jobs, errors=None):
             job.get("company"), job.get("title"), job.get("city"), job.get("state")
         )
         if key in seen:
+            conn.execute("UPDATE jobs SET last_seen=? WHERE dedup_key=?", (now, key))
+            conn.execute(
+                "UPDATE jobs SET closed_at=NULL, closed_reason=NULL, close_strikes=0 "
+                "WHERE dedup_key=? AND closed_reason LIKE ?",
+                (key, closed.AGE_PREFIX + "%"),
+            )
             continue
         seen.add(key)
         summary["new"] += 1
@@ -165,6 +171,7 @@ def run(conn, settings, jobs, errors=None):
             dedup_key=key,
             collector=job.get("_collector"),
             first_seen=now,
+            last_seen=now,
             status="new",
             grp="review" if review_reason else "unscored",
             review_reason=review_reason,
@@ -235,7 +242,8 @@ def _score_rows(
 
 
 def _count_unscored(conn):
-    return conn.execute("SELECT COUNT(*) FROM jobs WHERE grp='unscored'").fetchone()[0]
+    return conn.execute("SELECT COUNT(*) FROM jobs WHERE grp='unscored' AND closed_at IS NULL"
+    ).fetchone()[0]
 
 
 def score_unscored(conn, settings, limit=MAX_SCORED_PER_RUN, matched=None):
@@ -243,7 +251,8 @@ def score_unscored(conn, settings, limit=MAX_SCORED_PER_RUN, matched=None):
 
     If `matched` is a list, the ids of jobs that became `match` are appended to it."""
     rows = conn.execute(
-        "SELECT * FROM jobs WHERE grp='unscored' ORDER BY id LIMIT ?", (limit,)
+        "SELECT * FROM jobs WHERE grp='unscored' AND closed_at IS NULL ORDER BY id LIMIT ?",
+        (limit,),
     ).fetchall()
     scored, _, _ = _score_rows(conn, settings, rows, matched)
     return scored, _count_unscored(conn)
@@ -256,7 +265,8 @@ def score_all_unscored(conn, settings, deadline, matched):
     total = 0
     while True:
         rows = conn.execute(
-            "SELECT * FROM jobs WHERE grp='unscored' ORDER BY id LIMIT ?",
+            "SELECT * FROM jobs WHERE grp='unscored' AND closed_at IS NULL "
+            "ORDER BY id LIMIT ?",
             (MAX_SCORED_PER_RUN,),
         ).fetchall()
         scored, _, stopped = _score_rows(conn, settings, rows, matched, deadline=deadline)
@@ -274,7 +284,8 @@ def rescore(conn, settings, deadline, matched):
     ids = [
         r[0] for r in conn.execute(
             "SELECT id FROM jobs WHERE (score_json IS NOT NULL OR grp='unscored') "
-            "AND status NOT IN ('applied','rejected') AND verdict IS NULL ORDER BY id"
+            "AND status NOT IN ('applied','rejected') AND verdict IS NULL "
+            "AND closed_at IS NULL ORDER BY id"
         )
     ]
     scored = failed = 0
@@ -309,6 +320,7 @@ def _parse_args(argv):
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--source", choices=settings_mod.SOURCE_NAMES)
     group.add_argument("--score", choices=["unscored", "all"])
+    group.add_argument("--close", action="store_true")
     return parser.parse_args(argv or [])  # None means no arguments, never sys.argv
 
 
@@ -352,6 +364,13 @@ def main(argv=None):
                     "mode": "source", "source": name, "collected": 0, "new": 0, "kept": 0,
                     "dropped": {}, "errors": errors,
                 }
+        elif args.close:
+            try:
+                summary = {"mode": "close", **closed.sweep(conn, settings), "errors": errors}
+            except Exception as e:
+                log.exception("closing failed")
+                errors.append(f"closing: {e}")
+                summary = {"mode": "close", "errors": errors}
         elif args.score:
             deadline = time.monotonic() + max(60, settings.schedule.run_timeout_min * 60 - 120)
             matched = []
@@ -395,6 +414,11 @@ def main(argv=None):
                     )
                 finally:
                     summary["new_matches"] = matched
+                try:
+                    summary["closing"] = closed.sweep(conn, settings)
+                except Exception as e:
+                    log.exception("closing failed")
+                    summary["errors"].append(f"closing: {e}")
             except Exception as e:
                 log.exception("run failed")
                 errors.append(str(e))

@@ -29,7 +29,13 @@ CREATE TABLE IF NOT EXISTS jobs (
     verdict TEXT,
     verdict_reason TEXT,
     verdict_at TEXT,
-    top_applicant INTEGER
+    top_applicant INTEGER,
+    last_seen TEXT,
+    closed_at TEXT,
+    closed_reason TEXT,
+    checked_at TEXT,
+    close_strikes INTEGER DEFAULT 0,
+    keep_open INTEGER DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS runs (

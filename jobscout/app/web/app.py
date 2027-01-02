@@ -188,6 +188,8 @@ def _view(row):
         "url": url if url.startswith(("http://", "https://")) else "",
         "apply_url": apply_url if apply_url.startswith(("http://", "https://")) else "",
         "statuses": STATUSES,
+        "closed_at": row["closed_at"],
+        "closed_reason": row["closed_reason"],
     }
 
 
@@ -235,19 +237,28 @@ def index(
         ]
         if source not in [name for name, _ in collectors]:
             source = None
-        where, args = ("WHERE collector=? ", (source,)) if source else ("", ())
+        where, args = ("AND collector=? ", (source,)) if source else ("", ())
         counts = {
             r["grp"]: r["n"]
             for r in conn.execute(
-                f"SELECT grp, COUNT(*) AS n FROM jobs {where}GROUP BY grp", args
+                f"SELECT grp, COUNT(*) AS n FROM jobs WHERE closed_at IS NULL {where}"
+                "GROUP BY grp", args
             )
         }
-        if grp not in GROUPS:
-            grp = "match" if counts.get("match") else "unscored"
-        rows = conn.execute(
-            "SELECT * FROM jobs WHERE grp=?" + (" AND collector=?" if source else ""),
-            (grp, *args),
-        ).fetchall()
+        closed_count = conn.execute(
+            f"SELECT COUNT(*) FROM jobs WHERE closed_at IS NOT NULL {where}", args
+        ).fetchone()[0]
+        if grp == "closed":
+            rows = conn.execute(
+                f"SELECT * FROM jobs WHERE closed_at IS NOT NULL {where}", args
+            ).fetchall()
+        else:
+            if grp not in GROUPS:
+                grp = "match" if counts.get("match") else "unscored"
+            rows = conn.execute(
+                f"SELECT * FROM jobs WHERE closed_at IS NULL AND grp=? {where}",
+                (grp, *args),
+            ).fetchall()
         whitelist = {c.strip().lower() for c in cfg.companies.whitelist}
         rows.sort(key=lambda r: _sort_key(r, whitelist))
         last_run = _last_run(conn)
@@ -261,6 +272,7 @@ def index(
             "sources": sources,
             "groups": GROUPS,
             "counts": counts,
+            "closed_count": closed_count,
             "grp": grp,
             "source": source,
             "collectors": collectors,
@@ -479,6 +491,23 @@ def job_verdict(job_id: int, verdict: str = Form(""), reason: str = Form("")):
             ),
         )
         conn.commit()
+    finally:
+        conn.close()
+    return RedirectResponse(f"/jobs/{job_id}", status_code=303)
+
+
+@protected.post("/jobs/{job_id}/reopen")
+def job_reopen(job_id: int):
+    conn = db.connect()
+    try:
+        cur = conn.execute(
+            "UPDATE jobs SET closed_at=NULL, closed_reason=NULL, close_strikes=0, "
+            "keep_open=1 WHERE id=?",
+            (job_id,),
+        )
+        conn.commit()
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="no such job")
     finally:
         conn.close()
     return RedirectResponse(f"/jobs/{job_id}", status_code=303)
@@ -714,6 +743,11 @@ def run_score():
 @protected.post("/run/rescore", response_class=HTMLResponse)
 def run_rescore():
     return _start_run(("--score", "all"))
+
+
+@protected.post("/run/close", response_class=HTMLResponse)
+def run_close():
+    return _start_run(("--close",))
 
 
 def editor(request, title, action, text, errors=(), saved=False, env=None):

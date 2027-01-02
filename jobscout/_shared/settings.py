@@ -207,6 +207,12 @@ class Linkedin(Model):
     mock_lookups_per_day: int = 40
 
 
+class Closing(Model):
+    enabled: bool = True
+    max_age_days: int = 30
+    checks_per_run: int = 100
+
+
 class Settings(Model):
     ai_enabled: bool = True
     schedule: Schedule = Schedule()
@@ -242,6 +248,7 @@ class Settings(Model):
     sources: Sources = Sources()
     models: Models = Models()
     linkedin: Linkedin = Linkedin()
+    closing: Closing = Closing()
     banned_terms: list[str] = ["AAP"]
     query: Query = Query()
 

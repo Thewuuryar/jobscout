@@ -6,7 +6,7 @@ Goal: `linkedin_main` finds jobs again. It opens `/jobs/`, follows the "Jobs bas
 Project: /home/openchamber/workspaces/jobscout
 Branch: Part A `agent/jobscout-linkedin-capture`, Part B `agent/jobscout-linkedin-lists`
 Base: origin/main (at or after `656d74a`, the plan 17 merge)
-Previous: [17. jobscout: a testing flag that turns the web login off, with a banner on every page](17-jobscout-no-auth-flag.md) · Next: none · Index: [_index.md](_index.md)
+Previous: [17. jobscout: a testing flag that turns the web login off, with a banner on every page](17-jobscout-no-auth-flag.md) · Next: [19. jobscout: hide jobs that are no longer available](19-jobscout-close-jobs.md) · Index: [_index.md](_index.md)
 
 ## Context
 - **Where this file lives:** it starts as `/home/openchamber/.opencode/plan/plan-linkedin-search-results.md`. Step A1 copies it to `docs/plans/18-jobscout-linkedin-search-results.md`. After that, edit and tick only the repo copy.

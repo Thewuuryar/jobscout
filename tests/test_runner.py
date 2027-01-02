@@ -165,3 +165,101 @@ def test_collect_tags_and_overrides(monkeypatch):
     jobs = runner.collect(s, errors)
     assert seen == [{"Cook": []}] and errors == []
     assert jobs == [{"title": "a", "_collector": "edjoin"}]
+
+
+def _closed_row(conn, job_id):
+    return conn.execute(
+        "SELECT last_seen, closed_at, closed_reason, close_strikes FROM jobs WHERE id=?", (job_id,)
+    ).fetchone()
+
+
+def test_run_reseen_updates_last_seen_and_reopens_age_closed(tmp_path):
+    from jobscout.s01_collect import closed, normalize
+
+    conn = db.connect(str(tmp_path / "t.db"))
+    job = _edjoin_job()
+    key = normalize.dedup_key(job["company"], job["title"], job["city"], job["state"])
+    aged = add_job(
+        conn, dedup_key=key, closed_at="2026-12-01T00:00:00+00:00",
+        closed_reason=f"{closed.AGE_PREFIX} for 30 days", close_strikes=1,
+    )
+    other = _edjoin_job()
+    other["title"] = "Other Role"
+    other_key = normalize.dedup_key(other["company"], other["title"], other["city"], other["state"])
+    linked = add_job(
+        conn, dedup_key=other_key, closed_at="2026-12-01T00:00:00+00:00",
+        closed_reason="link: gone", close_strikes=2,
+    )
+    summary = runner.run(conn, Settings(), [job, other])
+    assert summary["new"] == 0
+    row = _closed_row(conn, aged)
+    assert row["last_seen"] and row["closed_at"] is None
+    assert row["closed_reason"] is None and row["close_strikes"] == 0
+    row = _closed_row(conn, linked)
+    assert row["last_seen"] and row["closed_at"] and row["closed_reason"] == "link: gone"
+    assert row["close_strikes"] == 2
+
+
+def test_run_new_job_sets_last_seen(tmp_path):
+    conn = db.connect(str(tmp_path / "t.db"))
+    assert runner.run(conn, Settings(), [_edjoin_job()])["kept"] == 1
+    row = conn.execute("SELECT first_seen, last_seen FROM jobs").fetchone()
+    assert row["last_seen"] == row["first_seen"]
+
+
+def test_score_unscored_skips_closed(monkeypatch, tmp_path):
+    from jobscout.s02_score import decide
+
+    conn = setup_env(monkeypatch, tmp_path)
+    add_job(conn, closed_at="2026-12-31T00:00:00+00:00", closed_reason="link: gone")
+    monkeypatch.setattr(
+        decide, "run", lambda *a, **kw: pytest.fail("a closed job must not be scored")
+    )
+    assert runner.score_unscored(conn, Settings()) == (0, 0)
+    assert runner.score_all_unscored(conn, Settings(), None, []) == (0, 0)
+    assert runner.rescore(conn, Settings(), None, []) == (0, 0, 0)
+    assert conn.execute("SELECT grp FROM jobs").fetchone()[0] == "unscored"
+
+
+def test_main_close_mode(monkeypatch, tmp_path):
+    setup_env(monkeypatch, tmp_path)
+    assert runner.main(["--close"]) == 0
+    status, summary = _last_run(db.connect())
+    assert status == "ok" and summary["mode"] == "close"
+    assert summary["checked"] == 0 and summary["closed"] == 0 and summary["errors"] == []
+
+
+def test_main_full_mode_has_closing(monkeypatch, tmp_path):
+    from jobscout.s01_collect import closed
+    from jobscout.s02_score import decide
+
+    setup_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(runner, "source_list", lambda s: [("edjoin", lambda s: [_edjoin_job()])])
+    monkeypatch.setattr(runner, "collect_linkedin", lambda conn, s, errors, info: [])
+    monkeypatch.setattr(decide, "run", lambda *a, **kw: None)
+    monkeypatch.setattr(
+        closed, "sweep", lambda conn, s: {"checked": 0, "closed": 0, "unknown": 0, "details": []}
+    )
+    assert runner.main([]) == 0
+    _, summary = _last_run(db.connect())
+    assert summary["mode"] == "full" and summary["kept"] == 1
+    assert summary["closing"]["checked"] == 0
+
+
+def test_main_full_mode_closing_failure_keeps_counts(monkeypatch, tmp_path):
+    from jobscout.s01_collect import closed
+    from jobscout.s02_score import decide
+
+    setup_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(runner, "source_list", lambda s: [("edjoin", lambda s: [_edjoin_job()])])
+    monkeypatch.setattr(runner, "collect_linkedin", lambda conn, s, errors, info: [])
+    monkeypatch.setattr(decide, "run", lambda *a, **kw: None)
+
+    def boom(conn, s):
+        raise RuntimeError("nope")
+
+    monkeypatch.setattr(closed, "sweep", boom)
+    assert runner.main([]) == 0
+    status, summary = _last_run(db.connect())
+    assert status == "error" and summary["kept"] == 1
+    assert "closing: nope" in summary["errors"] and "closing" not in summary

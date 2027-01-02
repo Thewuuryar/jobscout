@@ -115,6 +115,11 @@ linkedin:
   # pages a day for main: /jobs/, the two lists and one own search per run (job pages are not counted)
   main_pages_per_day: 10
   mock_lookups_per_day: 40
+# hide closed jobs: link check on sources that allow it, and an age limit counted from when a source last listed the job
+closing:
+  enabled: true
+  max_age_days: 30
+  checks_per_run: 100
 banned_terms: [AAP]
 # What the decision model is asked for each job. {held} is replaced by the skills you hold, {skill} by a missing skill. Test changes on /score/test before saving.
 query:

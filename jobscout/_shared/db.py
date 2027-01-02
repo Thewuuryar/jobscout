@@ -1,5 +1,6 @@
 import os
 import sqlite3
+from datetime import datetime, timezone
 from pathlib import Path
 
 SCHEMA = Path(__file__).with_name("schema.sql")
@@ -20,6 +21,16 @@ def _migrate(conn):
             conn.execute(f"ALTER TABLE jobs ADD COLUMN {col} TEXT")
     if "top_applicant" not in cols:
         conn.execute("ALTER TABLE jobs ADD COLUMN top_applicant INTEGER")
+    if "last_seen" not in cols:
+        conn.execute("ALTER TABLE jobs ADD COLUMN last_seen TEXT")
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        conn.execute("UPDATE jobs SET last_seen=? WHERE last_seen IS NULL", (now,))
+    for col in ("closed_at", "closed_reason", "checked_at"):
+        if col not in cols:
+            conn.execute(f"ALTER TABLE jobs ADD COLUMN {col} TEXT")
+    for col in ("close_strikes", "keep_open"):
+        if col not in cols:
+            conn.execute(f"ALTER TABLE jobs ADD COLUMN {col} INTEGER DEFAULT 0")
     conn.commit()
 
 

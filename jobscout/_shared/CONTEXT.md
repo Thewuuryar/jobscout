@@ -24,7 +24,9 @@ Settings blocks for the public sources:
 - `sources.himalayas`: enabled.
 - `sources.remoteok`: enabled.
 
-Jobs: `jobs.collector` holds the collector name (the `runner.source_list` names) and `jobs.source` holds the site (for example `indeed`). `jobs.trace_json`, `jobs.verdict`, `jobs.verdict_reason` and `jobs.verdict_at` are added by `db._migrate`, which adds missing columns to older databases. `jobs.top_applicant` is 1 when LinkedIn marked the job "Top applicant" on first save, else NULL.
+Closing: `closing:` block: enabled, max_age_days (30), checks_per_run (100).
+
+Jobs: `jobs.collector` holds the collector name (the `runner.source_list` names) and `jobs.source` holds the site (for example `indeed`). `jobs.trace_json`, `jobs.verdict`, `jobs.verdict_reason` and `jobs.verdict_at` are added by `db._migrate`, which adds missing columns to older databases. `jobs.top_applicant` is 1 when LinkedIn marked the job "Top applicant" on first save, else NULL. `jobs.last_seen`, `closed_at`, `closed_reason`, `checked_at`, `close_strikes` and `keep_open` are also added by `db._migrate`; a job is closed when `closed_at` is set, and `keep_open` = 1 (set by Reopen) stops closing.
 
 Called by: every stage. Settings and profile YAML live in the kv table, not in the files.
 
