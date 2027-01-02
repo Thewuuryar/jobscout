@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 # 19. jobscout: hide jobs that are no longer available
 Goal: jobs whose posting has closed are marked closed and hidden from the jobs page, found by a capped link check on sources that answer scripts plus a 30-day "not listed" age limit, without ever hiding jobs the user applied to, tailored or marked as a match.
@@ -272,7 +272,7 @@ Previous: [18. jobscout: LinkedIn main reads the new job lists and its own searc
   Risk: none.
   Escalate if: none.
 
-- [ ] 9. Close the plan and open a draft PR
+- [x] 9. Close the plan and open a draft PR
   Files:
     - Modify: `docs/plans/19-jobscout-close-jobs.md` (front matter and ticks)
     - Modify: `docs/plans/_index.md` (regenerated)
