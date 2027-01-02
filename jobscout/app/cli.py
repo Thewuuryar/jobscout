@@ -73,7 +73,7 @@ def _sources(settings):
 
 
 def _smoke_account(conn, settings, account, sleep, browser):
-    """Log in one account; the main account also reads one Recommended page.
+    """Log in one account; the main account also reads the preferences list.
 
     Returns (status text, card count)."""
     from jobscout.s01_collect.sources import linkedin
@@ -99,11 +99,14 @@ def _smoke_account(conn, settings, account, sleep, browser):
         with browser(account) as context:
             page = context.new_page()
             if linkedin.ensure_login(page, account, conn, sleep=wait) and account == "main":
-                if linkedin._load(page, linkedin.COLLECTIONS[0][1], conn, sleep, count=True,
-                                  ready=linkedin.CARD_SELECTOR):
-                    cards = len(linkedin.parse_cards(page.content()))
-                    if not cards:
-                        linkedin._save_page(page, "main", "no-cards")
+                url = None
+                if linkedin._load(page, linkedin.JOBS_URL, conn, sleep, count=True):
+                    url = linkedin.find_list_links(page.content()).get("preferences")
+                if url and linkedin._load(page, url, conn, sleep, count=True,
+                                          ready=linkedin.RESULTS_READY):
+                    cards = len(linkedin.parse_results(page.content()))
+                if not cards:
+                    linkedin._save_page(page, "main", "no-cards")
     except Exception as e:
         return f"error ({e})", 0
     state = linkedin.get_state(conn, account)
@@ -115,7 +118,7 @@ def _status(state, last_error):
 
 
 def smoke_linkedin(sleep=None, browser=None):
-    """Log in both accounts and read one Recommended page. Writes only the account state."""
+    """Log in both accounts and read the preferences list. Writes only the account state."""
     from jobscout.s01_collect.sources import linkedin
 
     sleep = sleep or time.sleep
@@ -130,7 +133,7 @@ def smoke_linkedin(sleep=None, browser=None):
             cards += n
     finally:
         conn.close()
-    print(f"recommended cards: {cards}")
+    print(f"preferences cards: {cards}")
     for account, text in results.items():
         print(f"{account}: {text}")
     configured = [t for t in results.values() if t != "not configured"]
@@ -424,7 +427,7 @@ def main(argv=None):
         "--linkedin",
         action="store_true",
         help="run only the LinkedIn check instead of the other sources: log in both accounts "
-        "(PIN on the web page /linkedin) and read one Recommended page",
+        "(PIN on the web page /linkedin) and read the preferences list",
     )
     p.set_defaults(func=smoke)
     p = sub.add_parser(

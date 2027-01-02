@@ -243,7 +243,7 @@ Start only after PR A is merged and the user says the captures are in `_captures
   Risk: any test row built without the column would raise `IndexError`. It can't, because rows come from `SELECT *` after `_migrate`.
   Escalate if: another page renders `_view` from a query that doesn't select all columns.
 
-- [ ] B5. Move smoke to the new lists and remove the old collection code
+- [x] B5. Move smoke to the new lists and remove the old collection code
   Files:
     - Modify: `jobscout/app/cli.py` (`_smoke_account` 74–109, `smoke_linkedin` print at 132, the `--linkedin` help at 344–345)
     - Modify: `jobscout/s01_collect/sources/linkedin.py` (delete `COLLECTIONS`, `CARD_SELECTOR` and `parse_cards` if nothing else uses them; update the module docstring)

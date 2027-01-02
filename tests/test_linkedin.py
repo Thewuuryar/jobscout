@@ -401,17 +401,7 @@ def run_main(conn, cfg, page, info=None, sleeps=None):
     )
 
 
-def test_parse_cards_and_description():
-    cards = linkedin.parse_cards(html("recommended.html"))
-    assert cards == [
-        {"id": "3801000001", "title": "Senior Systems Engineer", "company": "Acme Cloud",
-         "location": "Los Angeles, CA (Hybrid)"},
-        {"id": "3801000002", "title": "Site Reliability Engineer", "company": "Globex",
-         "location": "United States (Remote)"},
-        {"id": "3801000003", "title": "DevOps Engineer", "company": "Initech",
-         "location": "Irvine, CA (On-site)"},
-    ]
-    assert linkedin.parse_cards("<li data-occludable-job-id=''><a class='job-card-list__title'>x</a></li>") == []
+def test_parse_description():
     assert linkedin.parse_description(html("job_view_main.html")) == (
         "About the job\nRun our Linux fleet and Ansible Tower.\n5+ years of Linux\n"
         "Hybrid: 3 days in the office"

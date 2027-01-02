@@ -7,16 +7,14 @@ from jobscout._shared.settings import Settings
 from jobscout.app import cli
 from jobscout.s01_collect.sources import jobspy_src, linkedin
 
-from test_linkedin import FEED, html
+from test_linkedin import FEED, JOBS, LOADING, PREF, html
 from test_runner import setup_env
-
-REC = "https://www.linkedin.com/jobs/collections/recommended/"  # smoke still reads it until step B5
 
 CHALLENGE = "https://www.linkedin.com/checkpoint/challenge/abc"
 
 
 class SmokePage:
-    """The feed and the Recommended page show `feed` / the recommended fixture."""
+    """The feed shows `feed`, /jobs/ the landing page, the preferences list the results page."""
 
     def __init__(self, feed):
         self.feed = feed
@@ -27,6 +25,10 @@ class SmokePage:
         self.visited.append(url)
         if url == FEED:
             self.url, self._html = self.feed
+        elif url == JOBS:
+            self.url, self._html = url, html("jobs_landing.html")
+        elif url == PREF:
+            self.url, self._html = url, html("search_results.html")
         else:
             self.url, self._html = url, html("recommended.html")
 
@@ -86,9 +88,9 @@ def test_smoke_linkedin_both_ok(monkeypatch, tmp_path, capsys):
     pages = {}
     assert run(monkeypatch, {"main": OK_FEED, "mock": OK_FEED}, pages) == 0
     out = capsys.readouterr().out
-    assert "recommended cards: 3" in out
+    assert "preferences cards: 3" in out
     assert "main: ok" in out and "mock: ok" in out
-    assert pages["main"].visited == [FEED, REC]  # no job pages
+    assert pages["main"].visited == [FEED, JOBS, PREF]  # no job pages
     assert pages["mock"].visited == [FEED]
     jobs, keys = counts()
     assert jobs == 0 and keys == ["li_main", "li_mock"]
@@ -124,13 +126,13 @@ def test_smoke_linkedin_captcha_pauses(monkeypatch, tmp_path, capsys):
     assert counts()[0] == 0
 
 
-def test_smoke_linkedin_captcha_on_recommended_page(monkeypatch, tmp_path, capsys):
+def test_smoke_linkedin_captcha_on_preferences_page(monkeypatch, tmp_path, capsys):
     env(monkeypatch, tmp_path)
 
     class Page(SmokePage):
         def goto(self, url):
             super().goto(url)
-            if url == REC:
+            if url == PREF:
                 self.url, self._html = CHALLENGE, html("captcha.html")
 
     @contextlib.contextmanager
@@ -145,7 +147,7 @@ def test_smoke_linkedin_captcha_on_recommended_page(monkeypatch, tmp_path, capsy
     monkeypatch.setattr(cli.time, "sleep", lambda s: None)
     assert cli.main(["smoke", "--linkedin"]) == 1
     out = capsys.readouterr().out
-    assert "recommended cards: 0" in out and "main: paused (captcha shown)" in out
+    assert "preferences cards: 0" in out and "main: paused (captcha shown)" in out
 
 
 def test_smoke_linkedin_no_cards_saves_page(monkeypatch, tmp_path, capsys):
@@ -154,8 +156,8 @@ def test_smoke_linkedin_no_cards_saves_page(monkeypatch, tmp_path, capsys):
     class Page(SmokePage):
         def goto(self, url):
             super().goto(url)
-            if url == REC:
-                self.url, self._html = REC, html("recommended_loading.html")
+            if url == PREF:
+                self.url, self._html = PREF, LOADING
 
     @contextlib.contextmanager
     def browser(account):
@@ -169,7 +171,7 @@ def test_smoke_linkedin_no_cards_saves_page(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(cli.time, "sleep", lambda s: None)
     assert cli.main(["smoke", "--linkedin"]) == 1
     out = capsys.readouterr().out
-    assert "recommended cards: 0" in out and "main: ok" in out
+    assert "preferences cards: 0" in out and "main: ok" in out
     assert (tmp_path / "li" / "main-no-cards.html").exists()
 
 
@@ -217,7 +219,7 @@ def test_capture_saves_page(monkeypatch, tmp_path, capsys):
     out = capsys.readouterr().out
     saved = tmp_path / "li" / "main-capture-jobs.html"
     assert saved.read_text().startswith("<!-- url: https://www.linkedin.com/jobs/")
-    assert "page: ok" in out and "data-occludable-job-id: 3" in out
+    assert "page: ok" in out and "/jobs/view/: 1" in out
     assert pages["main"].visited == [FEED, "https://www.linkedin.com/jobs/"]
     conn = db.connect()
     assert linkedin.get_state(conn, "main")["count"] == 1

@@ -1,6 +1,6 @@
 """Logged-in LinkedIn: per-account state, block detection, daily caps and login.
 
-Accounts are `main` (reads collections) and `mock` (looks up apply links). Each has its own
+Accounts are `main` (reads the job lists on /jobs/) and `mock` (looks up apply links). Each has its own
 Playwright persistent profile and its own state in `kv["li_<account>"]`. Captchas are never
 solved: a captcha or checkpoint pauses the account for 24 h. Playwright is imported lazily by
 the callers; nothing here needs a browser except `open_context` and `ensure_login`.
@@ -33,11 +33,6 @@ PIN_WAIT_S = 600
 PIN_POLL_S = 5
 SAVED_KEEP = 10
 BASE_URL = "https://www.linkedin.com"
-# (name, url): the only two pages the main account reads
-COLLECTIONS = (
-    ("recommended", BASE_URL + "/jobs/collections/recommended/"),
-    ("top_applicant", BASE_URL + "/jobs/collections/top-applicant/"),
-)
 JOBS_URL = BASE_URL + "/jobs/"
 # (name, origin query value) of the two "Show all" links on /jobs/ (LinkedIn layout of Jan 2027)
 LIST_ORIGINS = (("profile_match", "QUALIFICATION_LANDING"), ("preferences", "PREFERENCES_LANDING"))
@@ -49,10 +44,9 @@ RESULTS_READY = 'div[role="button"][componentkey^="job-card-component-ref-"]'
 CARD_DELAY = (1.5, 3)
 AFTER_LOAD_DELAY = (3, 5)
 BETWEEN_PAGES_DELAY = (2, 4)
-BETWEEN_COLLECTIONS_DELAY = (5, 8)
+BETWEEN_LISTS_DELAY = (5, 8)
 RETRY_429_DELAY = (60, 120)
 # LinkedIn renders the job cards after `load`; wait for the first one before reading the page
-CARD_SELECTOR = "li[data-occludable-job-id]"
 READY_WAIT_MS = 15_000
 BETWEEN_LOOKUPS_DELAY = 2
 QUEUE_KEY = "li_lookup_queue"
@@ -353,7 +347,7 @@ def ensure_login(page, account, conn, sleep=time.sleep) -> bool:
     return _fail(conn, account, "login did not finish")
 
 
-# --- main account: collections -------------------------------------------------------------
+# --- main account: job lists -------------------------------------------------------------
 
 _BLOCK = {"br", "p", "li", "ul", "ol", "div", "h1", "h2", "h3", "h4", "h5", "h6", "tr"}
 
@@ -364,63 +358,6 @@ def _classes(attrs):
 
 def _line(text):
     return " ".join((text or "").split())
-
-
-class _Cards(HTMLParser):
-    """Cards of a collection page. A field's text is read until its element closes."""
-
-    def __init__(self):
-        super().__init__(convert_charrefs=True)
-        self.cards = []
-        self.field = None  # [key, tag, depth]
-
-    def handle_starttag(self, tag, attrs):
-        d, classes = dict(attrs), _classes(attrs)
-        if self.field:
-            if tag == self.field[1]:
-                self.field[2] += 1
-            return
-        if tag == "li" and "data-occludable-job-id" in d:
-            self.cards.append(
-                {"id": (d["data-occludable-job-id"] or "").strip(), "title": "", "company": "",
-                 "location": ""}
-            )
-        elif not self.cards:
-            return
-        elif tag == "div" and "job-card-container" in classes and d.get("data-job-id"):
-            if not self.cards[-1]["id"]:
-                self.cards[-1]["id"] = d["data-job-id"].rsplit(":", 1)[-1].strip()
-        elif tag == "a" and "job-card-list__title" in classes:
-            self.field = ["title", tag, 1]
-        elif "job-card-container__primary-description" in classes:
-            self.field = ["company", tag, 1]
-        elif tag == "li" and "job-card-container__metadata-item" in classes:
-            if not self.cards[-1]["location"]:
-                self.field = ["location", tag, 1]
-
-    def handle_endtag(self, tag):
-        if self.field and tag == self.field[1]:
-            self.field[2] -= 1
-            if self.field[2] == 0:
-                self.field = None
-
-    def handle_data(self, data):
-        if self.field:
-            card = self.cards[-1]
-            card[self.field[0]] = _line(card[self.field[0]] + " " + data)
-
-
-def parse_cards(html) -> list[dict]:
-    """Job cards of a collection page: [{"id", "title", "company", "location"}].
-
-    Selectors: card `li[data-occludable-job-id]` (id also in `div.job-card-container
-    [data-job-id="urn:li:fs_normalized_jobPosting:<id>"]`), title `a.job-card-list__title`,
-    company `.job-card-container__primary-description`, location the first
-    `li.job-card-container__metadata-item`. Cards without an id are skipped."""
-    parser = _Cards()
-    parser.feed(html)
-    parser.close()
-    return [c for c in parser.cards if c["id"]]
 
 
 class _Results(HTMLParser):
@@ -738,7 +675,7 @@ def collect_main(conn, settings, info=None, sleep=time.sleep, browser=None, now=
                     )
         for n, (name, url) in enumerate(targets):
             if n:
-                _wait(sleep, BETWEEN_COLLECTIONS_DELAY)
+                _wait(sleep, BETWEEN_LISTS_DELAY)
             if not can_act(conn, "main", settings, now):
                 break
             if not _load(page, url, conn, sleep, count=True, now=now, ready=RESULTS_READY):
