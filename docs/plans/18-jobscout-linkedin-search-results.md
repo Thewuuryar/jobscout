@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 # 18. jobscout: LinkedIn main reads the new job lists and its own search
 Goal: `linkedin_main` finds jobs again. It opens `/jobs/`, follows the "Jobs based on your preferences" and "Jobs that match your profile" links, runs one search built from the settings, and stores LinkedIn's "Top applicant" mark on each new job, shown in the web UI.
@@ -273,7 +273,7 @@ Start only after PR A is merged and the user says the captures are in `_captures
   Risk: none; text only.
   Escalate if: `tests/test_docs_links.py` checks CONTEXT.md content that the new text breaks.
 
-- [ ] B7. Close the plan and open PR B
+- [x] B7. Close the plan and open PR B
   Files:
     - Modify: `docs/plans/18-jobscout-linkedin-search-results.md` (front matter and ticks)
     - Modify: `docs/plans/_index.md` (regenerated)
