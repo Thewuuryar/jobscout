@@ -120,7 +120,7 @@ Previous: [18. jobscout: LinkedIn main reads the new job lists and its own searc
   Risk: a site blocks the container's IP, so the result differs from ubuntu02. That is acceptable, because unknown results never close anything.
   Escalate if: fewer than 3 of the 7 sources pass (the link check would then not be worth building; ask whether to ship age-only).
 
-- [ ] 3. Add the columns and the `closing` settings block
+- [x] 3. Add the columns and the `closing` settings block
   Files:
     - Modify: `jobscout/_shared/schema.sql` (jobs table)
     - Modify: `jobscout/_shared/db.py` (`_migrate`)

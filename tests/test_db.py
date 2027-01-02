@@ -48,7 +48,19 @@ CREATE TABLE jobs (
 """
 
 
-NEW_COLUMNS = {"trace_json", "verdict", "verdict_reason", "verdict_at", "top_applicant"}
+NEW_COLUMNS = {
+    "trace_json",
+    "verdict",
+    "verdict_reason",
+    "verdict_at",
+    "top_applicant",
+    "last_seen",
+    "closed_at",
+    "closed_reason",
+    "checked_at",
+    "close_strikes",
+    "keep_open",
+}
 
 
 def _job_columns(conn):
@@ -84,6 +96,24 @@ def test_migrate_db_with_collector(tmp_path):
 
     conn = db.connect(path)
     assert NEW_COLUMNS <= _job_columns(conn)
+
+
+def test_migrate_sets_last_seen_to_migration_time(tmp_path):
+    path = str(tmp_path / "old_seen.db")
+    old = sqlite3.connect(path)
+    old.execute(OLD_JOBS)
+    for key in ("a", "b"):
+        old.execute(
+            "INSERT INTO jobs(dedup_key, first_seen) VALUES(?, ?)",
+            (key, "2020-01-01T00:00:00+00:00"),
+        )
+    old.commit()
+    old.close()
+
+    conn = db.connect(path)
+    rows = conn.execute("SELECT first_seen, last_seen FROM jobs").fetchall()
+    assert len({r["last_seen"] for r in rows}) == 1
+    assert all(r["last_seen"] and r["last_seen"] != r["first_seen"] for r in rows)
 
 
 def test_new_db_has_new_columns(tmp_path):
