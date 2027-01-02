@@ -4,6 +4,7 @@ import pytest
 
 from jobscout._shared import db
 from jobscout.app import cli, runner
+from jobscout.s01_collect import closed
 from jobscout.s02_score import decide
 from jobscout.s01_collect.sources import jobspy_src, usajobs
 
@@ -100,6 +101,23 @@ def test_collect_refuses_when_a_run_is_active(monkeypatch, capsys):
     monkeypatch.setattr(runner, "source_list", lambda s: pytest.fail("must not collect"))
     assert cli.main(["collect", "--source", "edjoin"]) == 1
     assert "a run is already in progress" in capsys.readouterr().out
+
+
+def test_close_dry_run_prints_details_and_summary(monkeypatch, capsys):
+    seen = {}
+
+    def fake_sweep(conn, settings, now=None, sleep=None, dry_run=False):
+        seen["dry_run"] = dry_run
+        return {"checked": 5, "closed": 2, "unknown": 1, "details": [[7, "gone"], [9, "expired"]]}
+
+    monkeypatch.setattr(closed, "sweep", fake_sweep)
+    assert cli.main(["close", "--dry-run"]) == 0
+    assert seen["dry_run"] is True
+    assert capsys.readouterr().out.splitlines() == [
+        "7 gone",
+        "9 expired",
+        "checked 5, would close 2, unknown 1",
+    ]
 
 
 def test_score_all_runs(monkeypatch, capsys):

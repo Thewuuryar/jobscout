@@ -220,7 +220,7 @@ Previous: [18. jobscout: LinkedIn main reads the new job lists and its own searc
   Risk: the full-mode `except` at the end replaces `summary`. Keep the new `try` inside the outer `try` so a closing failure never drops the collect counts.
   Escalate if: an existing runner test fails for a reason other than the new columns.
 
-- [ ] 6. Add the CLI `close` command
+- [x] 6. Add the CLI `close` command
   Files:
     - Modify: `jobscout/app/cli.py` (new function and a parser in `main()`)
     - Test: `tests/test_cli.py`

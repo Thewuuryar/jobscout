@@ -14,6 +14,7 @@ import yaml
 
 from jobscout._shared import db
 from jobscout._shared import settings as settings_mod
+from jobscout.s01_collect import closed
 from jobscout.s02_score import score
 from jobscout._shared.settings import DEFAULTS, SOURCE_NAMES, Settings
 
@@ -419,6 +420,25 @@ def score_cmd(args):
     return _run_runner(["--score", "all" if args.all else "unscored"])
 
 
+def close_cmd(args):
+    if not args.dry_run:
+        return _run_runner(["--close"])
+    conn = db.connect()
+    try:
+        settings = settings_mod.load_settings(conn)
+        result = closed.sweep(conn, settings, dry_run=True)
+    finally:
+        conn.close()
+    for job_id, reason in result["details"]:
+        print(f"{job_id} {reason}")
+    if "skipped" in result:
+        print(f"skipped: {result['skipped']}")
+    print(
+        f"checked {result['checked']}, would close {result['closed']}, unknown {result['unknown']}"
+    )
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="jobscout.app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -464,6 +484,11 @@ def main(argv=None):
     )
     p.add_argument("--all", action="store_true")
     p.set_defaults(func=score_cmd)
+    p = sub.add_parser(
+        "close", help="mark closed jobs now; --dry-run prints what would close and writes nothing"
+    )
+    p.add_argument("--dry-run", action="store_true")
+    p.set_defaults(func=close_cmd)
     args = parser.parse_args(argv)
     return args.func(args)
 
