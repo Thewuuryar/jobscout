@@ -60,6 +60,27 @@ Previous: [18. jobscout: LinkedIn main reads the new job lists and its own searc
   - `tests/conftest.py` points `JOBSCOUT_DB` at a temp file and replaces `_http.get` with a function that raises. A test opts in to HTTP by monkeypatching `jobscout.s01_collect.sources._http.get`.
   - `tests/test_runner.py` and `tests/test_jobs_page.py` both have `setup_env(monkeypatch, tmp_path)` and `add_job(conn, **kw)`.
 
+**Probe results (2027-01-02):** live GETs from the test container with the jobscout User-Agent, `follow_redirects=True` and a 20 s timeout. "Marker" means the site's not-found text. No 401, 403, 429 or captcha page came back from any site, so the container IP was not blocked. All 7 sources pass.
+
+| Source (board or agency probed) | Open posting | Made-up id | Block page | Verdict |
+|---|---|---|---|---|
+| greenhouse (`gitlab`, 240 jobs) | 200 on job 8985068002 | `/jobs/1`: 404, body `{"status":404,"error":"Job not found"}` | none | keep |
+| lever (`palantir`, 315 jobs) | 200 on the first id | all-zero uuid: 404, body `{"ok":false,"error":"Document not found"}` | none | keep |
+| smartrecruiters (`SmartRecruiters`; Visa returned 0 postings) | 200, `active: true` | `/postings/1`: 404, `RESOURCE_NOT_FOUND` | none | keep |
+| ashby (`ramp`) | 200, `jobs` list of 175 with `id` and `isListed` (all true); an unknown board gives 404 | not applicable (no single-job API) | none | keep |
+| edjoin (`teacher` search, id 2306802) | 200, no marker | `/Home/JobPosting/1`: 404, final URL unchanged | none | keep |
+| neogov (`lacounty`, job 5591550-0) | 200 (after a 302), marker absent | `/jobs/1-0`: 302 then **200** on `.../jobs/1-0/automotive-mechanic-i`, marker present | none | keep (marker only) |
+| remoteok (`remoteok.com/api`, job 1139624) | 200, marker absent | `...-vetsez-1`: 301 then **200** on `/remote-jobs/1-remote-teamworkchat-developer-teamwork-com`, marker present | none | keep (marker only) |
+
+**Exact markers for step 4** (a page text node, matched case-sensitively, without a trailing period for NEOGOV):
+- `NEOGOV_MARKER = "Job posting is not found or expired"`
+- `REMOTEOK_MARKER = "Looks like this career opportunity is no longer available."`
+
+**Findings that change step 4:**
+- NEOGOV and RemoteOK answer a missing id with status 200 after a redirect, never 404. Only the marker text detects them, so the marker check on a 200 is required, not a fallback.
+- The open pages of both sites do not contain the marker, so the text does not come from a shared page template.
+- Both redirects land on a different slug, so `check` must read the text of the final page and must not compare URLs.
+
 **Conventions:**
 - `PYTEST <files>` in this plan means:
   `docker run --rm -v "$PWD":/app -w /app python:3.12 sh -c "pip install -q -r requirements.txt && python -m pytest -q <files>"`
@@ -80,7 +101,7 @@ Previous: [18. jobscout: LinkedIn main reads the new job lists and its own searc
   Risk: none.
   Escalate if: `origin/main` is not at or after `b1db6ca`, or `docs/plans/19-*.md` already exists.
 
-- [ ] 2. Probe the closed signals against live sites
+- [x] 2. Probe the closed signals against live sites
   Files:
     - Modify: `docs/plans/19-jobscout-close-jobs.md` (add a "Probe results (date)" table under Context)
   Change: write a throwaway script at `/tmp/opencode/probe_closed.py` (never commit it). It uses `httpx` with the User-Agent from `_http.USER_AGENT`, `follow_redirects=True` and a 20 s timeout. Run it in the test container:
