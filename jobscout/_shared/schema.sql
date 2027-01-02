@@ -28,7 +28,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     trace_json TEXT,
     verdict TEXT,
     verdict_reason TEXT,
-    verdict_at TEXT
+    verdict_at TEXT,
+    top_applicant INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS runs (

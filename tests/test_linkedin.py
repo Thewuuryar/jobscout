@@ -645,6 +645,9 @@ def test_runner_main_includes_linkedin_jobs(monkeypatch, tmp_path):
     assert conn.execute(
         "SELECT COUNT(*) FROM jobs WHERE source='linkedin_main'"
     ).fetchone()[0] == summary["kept"]
+    assert [r[0] for r in conn.execute(
+        "SELECT top_applicant FROM jobs WHERE source='linkedin_main' ORDER BY source_id"
+    )] == [None, 1, None]
 
 
 def test_runner_main_records_linkedin_error(monkeypatch, tmp_path):

@@ -168,6 +168,7 @@ def run(conn, settings, jobs, errors=None):
             status="new",
             grp="review" if review_reason else "unscored",
             review_reason=review_reason,
+            top_applicant=1 if job.get("_top_applicant") else None,
         )
         cols = ", ".join(row)
         marks = ", ".join("?" for _ in row)

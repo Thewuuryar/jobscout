@@ -48,7 +48,7 @@ CREATE TABLE jobs (
 """
 
 
-NEW_COLUMNS = {"trace_json", "verdict", "verdict_reason", "verdict_at"}
+NEW_COLUMNS = {"trace_json", "verdict", "verdict_reason", "verdict_at", "top_applicant"}
 
 
 def _job_columns(conn):

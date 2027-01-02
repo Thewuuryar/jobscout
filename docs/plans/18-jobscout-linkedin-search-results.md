@@ -213,7 +213,7 @@ Start only after PR A is merged and the user says the captures are in `_captures
   Risk: many existing tests hard-code the old visit order. Update their routes and expectations, but keep what each test checks.
   Escalate if: a test outside `tests/test_linkedin.py` and `tests/test_runner.py` fails because of `collect_main`.
 
-- [ ] B3. Store `top_applicant` on new jobs
+- [x] B3. Store `top_applicant` on new jobs
   Files:
     - Modify: `jobscout/_shared/schema.sql` (jobs table, after `verdict_at`)
     - Modify: `jobscout/_shared/db.py` (`_migrate`)
